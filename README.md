@@ -6,6 +6,8 @@ Phase 1 inventories the target system and establishes the Python, testing, and l
 
 Phase 1 passed on the physical Orin NX. The repository includes the [validation report](docs/PHASE1_JETSON_REPORT.md) and [remote sync and verification workflow](docs/REMOTE_WORKFLOW.md).
 
+Phase 2 runs the pretrained SmolVLA policy against recorded SO-100 demonstrations on the Jetson. It measures action chunk latency, model size, resource use, and offline action agreement with the demonstrations. See the [benchmark report](docs/PHASE2_SMOLVLA_REPORT.md), [walkthrough](docs/learning/PHASE2_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-2-smolvla).
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -13,8 +15,11 @@ Phase 1 passed on the physical Orin NX. The repository includes the [validation 
 | `vla_jetson/diagnostics.py` | Parses CLI arguments, configures logging, and writes JSON. Keeping CLI behavior here lets tests call the collection code directly. |
 | `vla_jetson/system_info.py` | Collects OS, Python, NVIDIA package versions, CUDA compiler metadata, TensorRT import status, RAM, and storage. The collector returns data so tests can inspect the report without parsing terminal output. |
 | `vla_jetson/gpu.py` | Uses the Linux CUDA Driver API to enumerate devices and query their names. This keeps the native calls in one place and works with the integrated GPU without a Python CUDA package. |
+| `vla_jetson/smolvla_*.py` | Stage pinned assets, load aligned offline observations, and run the SmolVLA benchmark. |
+| `vla_jetson/benchmark_metrics.py`, `vla_jetson/tegrastats.py` | Calculate summaries and collect sampled Jetson telemetry outside the model implementation. |
+| `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
-| `tests/test_diagnostics.py` | Uses simulated Jetson inputs to exercise the collectors and runs the real CLI to verify JSON, logging, and exit codes. |
+| `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |
 | `README.md`, `ROADMAP.md`, `LEARNING_LOG.md` | Hold setup and reference material, phase goals and acceptance criteria, and dated learning notes respectively. |
 | `docs/` | Records measured results from the physical Jetson and the reusable SSH workflow. |
 | `.gitignore` | Excludes the per-checkout `.venv/`, Python bytecode, and local reports saved under `artifacts/`. |
@@ -66,7 +71,7 @@ Individual readings may be `null`, and package maps may be empty when their sour
 | Jetson Linux files and optional system commands | `dpkg-query` reads the local Debian package database once, using a tab-delimited format and keeping rows in the `installed` state. `nvcc` reports the installed compiler release when the development toolkit is available. The NVIDIA release file, device tree, and `/proc/meminfo` expose the remaining Linux metadata. |
 | `unittest`, `unittest.mock`, and `tempfile` | These standard-library modules run tests, supply controlled probe inputs, and create temporary directories for storage checks. |
 
-The project has zero third-party Python requirements. JetPack, CUDA, and TensorRT are inspected as part of the machine's existing environment.
+Phase 1 diagnostics and the unit tests use the standard library. The Phase 2 benchmark uses a separate Python environment with dependencies pinned in `requirements/jetson-phase2.lock.txt`. JetPack, CUDA, and TensorRT are inspected as part of the machine's existing environment.
 
 ## Logging and tests
 

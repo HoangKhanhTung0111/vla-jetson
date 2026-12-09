@@ -33,6 +33,20 @@ Add an entry for each verification session with the date, machine, question, com
 - [x] Record the TensorRT Debian package versions and compare imports from the project interpreter and system Python.
 - [x] Check the detected GPU name, usable and available RAM, and free space on the project storage mount.
 
+## Phase 2 SmolVLA baseline
+
+**Session** — The Jetson clock recorded December 9, 2026 UTC. The physical Orin NX used its existing L4T 36.4.7 and CUDA 12.6.11 stack. The isolated Phase 2 environment used the Jetson CUDA builds of PyTorch 2.8.0 and torchvision 0.23.0 with LeRobot 0.4.4.
+
+**Environment** — The existing shared PyTorch exposed CUDA but the standalone torchvision import failed with a missing `torchvision::nms` operator. I used a hash-verified cached Jetson wheel in the new environment. Ubuntu's bundled `pip` lacked `--report`, so I installed pip 25.3 inside that environment. `pip check` passed with the final dependency set. The cached model checkpoint matched the published SHA-256, and the workflow downloaded its small processor assets and selected dataset episodes.
+
+**NumPy ABI** — The Jetson PyTorch wheel emitted a NumPy 1.x C-API warning under NumPy 2. Downgrading NumPy made the resolved Rerun dependency inconsistent. I restored NumPy 2 and avoided the affected bridge by passing RGB bytes to Torch and supplying the released statistics as Python lists to LeRobot's processor overrides. A CUDA tensor smoke test and the real SmolVLA run verified both paths.
+
+**Physical result** — The checkpoint-default run produced 30 finite `[1, 50, 6]` chunks after 4 warm-ups. All 15 tests passed on the board. The first measured run averaged 1,067.07 ms per policy chunk at MAXN. The [Phase 2 report](docs/PHASE2_SMOLVLA_REPORT.md) includes measurements, input revisions, resource usage, and quality evidence.
+
+**Action scales** — The processor file contained robot-specific action statistics but lacked matching generic `observation.state` and `action` entries. The default policy's full-chunk MAE was 76.51 in dataset units, compared with 8.97 for holding the current state. This led to a separate check using mean and standard deviation from episodes 3–9 while scoring the same windows from episodes 0–2. The report keeps this condition distinct from the checkpoint-default baseline.
+
+**Normalization check** — Using 2,635 separate reference frames brought full-chunk MAE to 9.05 and RMSE to 13.14. Holding state scored 8.97 and 14.45 respectively. Holding state also had lower first-action errors, so the practical conclusion is limited to the measured offline metrics.
+
 ## Entry template
 
 - **Date and machine**

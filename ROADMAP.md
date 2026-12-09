@@ -1,11 +1,11 @@
 # Roadmap
 
-Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phase 1 is complete, including the [physical Jetson validation](docs/PHASE1_JETSON_REPORT.md).
+Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phases 1 and 2 are complete on the physical Jetson. [System validation](docs/PHASE1_JETSON_REPORT.md), [SmolVLA baseline](docs/PHASE2_SMOLVLA_REPORT.md)
 
 | Phase | Engineering objective | Evidence to proceed |
 | --- | --- | --- |
 | **1. Environment and diagnostics** | Establish the repository, Python setup, system inventory, and testing and logging conventions. | Desktop tests pass. On the Jetson, capture a report, verify the board and stack, and record the results in the learning log. |
-| 2. SmolVLA baseline | Run a fixed SmolVLA checkpoint on representative observations and instructions. Record action quality, end-to-end latency, and peak memory. | Pin the model and input revisions, record preprocessing and action outputs, and repeat the baseline under documented device settings. |
+| **2. SmolVLA baseline** | Run a fixed SmolVLA checkpoint on recorded observations and instructions. Record action agreement, latency, and system resource use. | Complete on the Jetson. Thirty measured chunks and native telemetry are recorded with pinned inputs, alongside an action-scale check using separate reference episodes. |
 | 3. INT8 and INT4 quantization | Evaluate each precision separately with supported kernels and record the layers and tensors converted. | Compare action quality, serialized size, latency, and memory against the matched baseline. Record execution precision and any fallback to higher precision. |
 | 4. SVD and tensor-network compression | Evaluate each factorization independently on selected layers and record ranks, reconstruction error, and resulting parameter counts. | Measure action quality and on-device speed with controlled inputs for each method. |
 | 5. Hybrid compression | Combine selected low-rank and quantization configurations. | Compare against each standalone method under matched conditions and identify the configurations worth carrying forward. |

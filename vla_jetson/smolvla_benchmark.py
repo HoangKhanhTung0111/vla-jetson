@@ -1,0 +1,230 @@
+"""Run the pinned SmolVLA offline baseline on a CUDA-enabled Jetson."""
+
+import argparse
+from collections import Counter
+import csv
+from datetime import datetime, timezone
+from importlib import metadata
+import json
+from pathlib import Path
+import resource
+from statistics import mean
+import subprocess
+from time import perf_counter_ns
+
+from . import benchmark_metrics as metrics
+from .smolvla_assets import CAMERAS, DATASET_REVISION, EPISODES, manifest, sha256
+from .smolvla_dataset import load_observations
+from .system_info import collect_report
+from .tegrastats import Sampler
+
+
+def processor_stats(path: Path) -> dict:
+    from safetensors.torch import load_file
+
+    stats = {}
+    for name, tensor in load_file(path).items():
+        feature, statistic = name.rsplit(".", 1)
+        stats.setdefault(feature, {})[statistic] = tensor.tolist()
+    return stats
+
+
+def load_policy(assets: Path, dataset_stats: dict | None):
+    from lerobot.configs.policies import PreTrainedConfig
+    from lerobot.policies.factory import make_pre_post_processors
+    from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+
+    model, backbone = assets / "model", assets / "backbone"
+    config = PreTrainedConfig.from_pretrained(model)
+    config.device = "cuda"
+    config.vlm_model_name = str(backbone)
+    # The policy checkpoint contains the VLM tensors. Load the complete policy once.
+    config.load_vlm_weights = False
+    policy = SmolVLAPolicy.from_pretrained(model, config=config, strict=True).float().eval()
+    # Supply the saved values explicitly so LeRobot does not round-trip them through NumPy.
+    normalizer = processor_stats(model / "policy_preprocessor_step_5_normalizer_processor.safetensors")
+    unnormalizer = processor_stats(model / "policy_postprocessor_step_0_unnormalizer_processor.safetensors")
+    if dataset_stats is not None:
+        normalizer = unnormalizer = dataset_stats
+    preprocessor, postprocessor = make_pre_post_processors(
+        config, pretrained_path=str(model),
+        preprocessor_overrides={
+            "tokenizer_processor": {"tokenizer_name": str(backbone)},
+            "normalizer_processor": {"stats": normalizer},
+        },
+        postprocessor_overrides={"unnormalizer_processor": {"stats": unnormalizer}},
+    )
+    return policy, preprocessor, postprocessor, {
+        "input_stat_features": sorted(normalizer), "output_stat_features": sorted(unnormalizer),
+    }
+
+
+def infer(torch, policy, preprocess, postprocess, example, seed: int, record_shapes: bool):
+    raw = {"observation.state": torch.tensor(example.state, dtype=torch.float32), "task": example.task}
+    for key, rgb in example.frames.items():
+        # The Jetson wheel's NumPy bridge targets NumPy 1.x. Pass RGB bytes via the buffer protocol.
+        pixels = torch.frombuffer(bytearray(rgb.tobytes()), dtype=torch.uint8).reshape(rgb.shape)
+        raw[key] = pixels.permute(2, 0, 1).contiguous().float().div_(255)
+    torch.manual_seed(seed)
+    policy.reset()
+    torch.cuda.synchronize()
+    start = perf_counter_ns()
+    batch = preprocess(raw)
+    torch.cuda.synchronize()
+    policy_start = perf_counter_ns()
+    chunk = policy.predict_action_chunk(batch)
+    torch.cuda.synchronize()
+    policy_end = perf_counter_ns()
+    prediction = postprocess(chunk).detach().cpu()
+    end = perf_counter_ns()
+    expected = (1, len(example.target), len(example.target[0]))
+    if tuple(prediction.shape) != expected or not torch.isfinite(prediction).all().item():
+        raise ValueError(f"Expected finite action chunk {expected}, got {tuple(prediction.shape)}")
+    result = {
+        "episode": example.episode, "frame": example.frame, "seed": seed,
+        "policy_ms": (policy_end - policy_start) / 1_000_000,
+        "pipeline_ms": (end - start) / 1_000_000,
+        "prediction": prediction[0].tolist(), "target": example.target, "state": example.state,
+    }
+    if record_shapes:
+        result["shapes"] = {
+            "raw": {key: list(tensor.shape) for key, tensor in raw.items() if torch.is_tensor(tensor)},
+            "policy_input": {key: list(tensor.shape) for key, tensor in batch.items() if torch.is_tensor(tensor)},
+            "output": list(prediction.shape),
+        }
+    return result
+
+
+def telemetry_summary(samples: list[dict]) -> dict:
+    fields = {}
+    for key in ("ram_used_mib", "vdd_in_mw", "gpu_temperature_c"):
+        readings = [sample[key] for sample in samples if sample[key] is not None]
+        if not readings:
+            raise RuntimeError(f"No tegrastats readings for {key}")
+        fields[key] = {"n": len(readings), "mean": mean(readings), "peak": max(readings)}
+    return fields
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def run(args: argparse.Namespace) -> None:
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("This baseline requires a working CUDA-enabled PyTorch")
+    if json.loads((args.assets / "assets.json").read_text(encoding="utf-8")) != manifest():
+        raise ValueError("Inputs must match the pinned asset manifest")
+    args.output.mkdir(parents=True, exist_ok=False)
+    started = datetime.now(timezone.utc).isoformat()
+    system = collect_report(args.output)
+    power_mode = subprocess.check_output(["nvpmodel", "-q"], text=True, timeout=5).strip()
+    weights = args.assets / "model/model.safetensors"
+    if sha256(weights) != manifest()["model"]["weights_sha256"]:
+        raise ValueError("Checkpoint bytes do not match the pinned model")
+
+    reference = None
+    normalization = {"mode": "checkpoint"}
+    if args.dataset_stats is not None:
+        reference = json.loads(args.dataset_stats.read_text(encoding="utf-8"))
+        if reference["dataset_revision"] != DATASET_REVISION or set(reference["episodes"]) & set(EPISODES):
+            raise ValueError("Reference statistics must use the pinned revision and separate episodes")
+        if set(reference["stats"]) != {"observation.state", "action"}:
+            raise ValueError("Reference statistics must include both state and action")
+        normalization = {"mode": "dataset_reference", "reference": reference,
+                         "reference_sha256": sha256(args.dataset_stats)}
+    policy, preprocess, postprocess, stat_features = load_policy(
+        args.assets.resolve(), reference["stats"] if reference is not None else None,
+    )
+    normalization.update(stat_features)
+    torch.set_float32_matmul_precision("highest")
+    torch.backends.cudnn.allow_tf32 = False
+    counts: Counter = Counter()
+    for parameter in policy.parameters():
+        counts[str(parameter.dtype)] += parameter.numel()
+    if set(counts) != {"torch.float32"}:
+        raise RuntimeError(f"Unexpected parameter dtypes: {counts}")
+    info, warmups, measured = load_observations(
+        args.assets / "dataset", policy.config.chunk_size, args.warmups, args.per_episode,
+    )
+    trials = []
+    with torch.inference_mode():
+        for index, example in enumerate(warmups):
+            infer(torch, policy, preprocess, postprocess, example, args.seed + index, False)
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
+        memory_before = torch.cuda.memory_allocated()
+        memory_reserved_before = torch.cuda.memory_reserved()
+        with Sampler(args.telemetry_ms) as sampler:
+            start = perf_counter_ns()
+            for index, example in enumerate(measured):
+                trials.append(infer(torch, policy, preprocess, postprocess, example,
+                                    args.seed + len(warmups) + index, index == 0))
+                print(f"Measured {index + 1}/{len(measured)} chunks", flush=True)
+            end = perf_counter_ns()
+        gpu_memory = {
+            "allocated_before_bytes": memory_before,
+            "reserved_before_bytes": memory_reserved_before,
+            "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
+            "peak_reserved_bytes": torch.cuda.max_memory_reserved(),
+        }
+
+    samples = sampler.window(start, end)
+    report = {
+        "run_start_utc": started,
+        "assets": manifest(),
+        "source_sha256": {path.name: sha256(path) for path in Path(__file__).parent.glob("*.py")},
+        "settings": {
+            "warmups": len(warmups), "iterations": len(trials), "per_episode": args.per_episode,
+            "base_seed": args.seed, "batch_size": 1, "precision": "fp32", "tf32": False,
+            "flow_steps": policy.config.num_steps, "chunk_size": policy.config.chunk_size,
+            "power_mode": power_mode, "telemetry_interval_ms": args.telemetry_ms,
+            "camera_mapping": CAMERAS, "dataset_fps": info["fps"],
+            "normalization": normalization,
+            "action_joint_order": info["features"]["action"]["names"],
+            "warmup_windows": [[row.episode, row.frame] for row in warmups],
+        },
+        "system": system,
+        "versions": {key: metadata.version(key) for key in (
+            "lerobot", "torch", "torchvision", "transformers", "numpy", "av", "pyarrow", "safetensors",
+        )} | {"torch_cuda": torch.version.cuda, "torch_runtime": torch.__version__},
+        "model": {"parameters": sum(counts.values()), "parameters_by_dtype": dict(counts),
+                  "checkpoint_bytes": weights.stat().st_size},
+        "timing": {name: metrics.timing([row[key] for row in trials])
+                   for name, key in (("policy", "policy_ms"), ("pipeline", "pipeline_ms"))},
+        "memory": {"cuda": gpu_memory, "process_peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024},
+        "telemetry": telemetry_summary(samples),
+        "measured_window_seconds": (end - start) / 1_000_000_000,
+        "quality": metrics.quality(trials),
+        "trials": trials,
+    }
+    rows = []
+    for row in trials:
+        error = metrics.action_error(row["prediction"], row["target"])
+        rows.append({key: row[key] for key in ("episode", "frame", "seed", "policy_ms", "pipeline_ms")} | error)
+    write_csv(args.output / "trials.csv", rows)
+    write_csv(args.output / "tegrastats.csv", samples)
+    (args.output / "benchmark.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--assets", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path, help="new output directory")
+    parser.add_argument("--dataset-stats", type=Path, help="use separate reference episode statistics")
+    parser.add_argument("--warmups", type=int, default=4)
+    parser.add_argument("--per-episode", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=1729)
+    parser.add_argument("--telemetry-ms", type=int, default=100)
+    args = parser.parse_args()
+    if min(args.warmups, args.per_episode, args.telemetry_ms) < 1 or args.seed < 0:
+        parser.error("warm-ups, windows and telemetry interval must be positive, and seed must be nonnegative")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()
