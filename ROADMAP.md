@@ -1,0 +1,18 @@
+# Roadmap
+
+Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phase 1 is complete, including the [physical Jetson validation](docs/PHASE1_JETSON_REPORT.md).
+
+| Phase | Engineering objective | Evidence to proceed |
+| --- | --- | --- |
+| **1. Environment and diagnostics** | Establish the repository, Python setup, system inventory, and testing and logging conventions. | Desktop tests pass. On the Jetson, capture a report, verify the board and stack, and record the results in the learning log. |
+| 2. SmolVLA baseline | Run a fixed SmolVLA checkpoint on representative observations and instructions. Record action quality, end-to-end latency, and peak memory. | Pin the model and input revisions, record preprocessing and action outputs, and repeat the baseline under documented device settings. |
+| 3. INT8 and INT4 quantization | Evaluate each precision separately with supported kernels and record the layers and tensors converted. | Compare action quality, serialized size, latency, and memory against the matched baseline. Record execution precision and any fallback to higher precision. |
+| 4. SVD and tensor-network compression | Evaluate each factorization independently on selected layers and record ranks, reconstruction error, and resulting parameter counts. | Measure action quality and on-device speed with controlled inputs for each method. |
+| 5. Hybrid compression | Combine selected low-rank and quantization configurations. | Compare against each standalone method under matched conditions and identify the configurations worth carrying forward. |
+| 6. TensorRT optimization | Establish which model components can be exported and run through TensorRT. Record precision, shape profiles, and engine build settings. | Verify output parity and measure latency and memory using the same inputs and measurement boundaries as the baseline. |
+| 7. Triton Inference Server and gRPC | Serve the validated inference path through Triton and exercise it with a gRPC client. | Reproduce startup and request behavior, and measure local inference and end-to-end client latency separately. |
+| 8. Reproducible benchmarking | Package the measurement procedure and publish comparisons across the retained configurations. | Rerun from pinned inputs, versions, and device settings. Preserve raw measurements and document how the summaries were computed. |
+
+## Benchmark protocol to establish in Phase 2
+
+Record the model checkpoint, input revision, precision, device software inventory, power mode, clock and thermal conditions, warm-up policy, repetition count, and latency measurement boundaries. Use a fixed input set and action-quality metric across variants. Preserve per-run measurements so summaries such as median and p95 latency can be recomputed.

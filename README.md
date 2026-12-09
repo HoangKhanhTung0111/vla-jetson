@@ -1,0 +1,82 @@
+# Hardware-Aware VLA Model Compression & Edge Deployment on NVIDIA Jetson Orin NX 16GB
+
+A vision-language-action (VLA) model uses visual observations and language instructions to predict actions. This project will measure how changes to a VLA model and its inference stack affect action quality, latency, memory use, and artifact size on an NVIDIA Jetson Orin NX 16GB.
+
+Phase 1 inventories the target system and establishes the Python, testing, and logging workflow. The [roadmap](ROADMAP.md) describes the later work. Use the [learning log](LEARNING_LOG.md) to record what you verify on the board.
+
+Phase 1 passed on the physical Orin NX. The repository includes the [validation report](docs/PHASE1_JETSON_REPORT.md) and [remote sync and verification workflow](docs/REMOTE_WORKFLOW.md).
+
+## Repository layout
+
+| Path | Responsibility and rationale |
+| --- | --- |
+| `vla_jetson/diagnostics.py` | Parses CLI arguments, configures logging, and writes JSON. Keeping CLI behavior here lets tests call the collection code directly. |
+| `vla_jetson/system_info.py` | Collects OS, Python, NVIDIA package versions, CUDA compiler metadata, TensorRT import status, RAM, and storage. The collector returns data so tests can inspect the report without parsing terminal output. |
+| `vla_jetson/gpu.py` | Uses the Linux CUDA Driver API to enumerate devices and query their names. This keeps the native calls in one place and works with the integrated GPU without a Python CUDA package. |
+| `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
+| `tests/test_diagnostics.py` | Uses simulated Jetson inputs to exercise the collectors and runs the real CLI to verify JSON, logging, and exit codes. |
+| `README.md`, `ROADMAP.md`, `LEARNING_LOG.md` | Hold setup and reference material, phase goals and acceptance criteria, and dated learning notes respectively. |
+| `docs/` | Records measured results from the physical Jetson and the reusable SSH workflow. |
+| `.gitignore` | Excludes the per-checkout `.venv/`, Python bytecode, and local reports saved under `artifacts/`. |
+
+## Set up on the Jetson
+
+Start with an existing Jetson Linux installation for your Orin NX module and carrier board. Phase 1 requires **Python 3.10 or newer**. JetPack 6.2.2 is a documented reference for the Orin NX and bundles a Jetson Linux 36.5 Ubuntu 22.04-based image, CUDA 12.6, and TensorRT 10.3. The diagnostic reads the installed stack, so these versions serve as comparison values for that specific release. [NVIDIA JetPack 6.2.2](https://developer.nvidia.com/embedded/jetpack-sdk-622)
+
+Open a terminal on the Jetson in the repository root and run the following commands.
+
+```bash
+python3 --version
+python3 -m venv .venv
+.venv/bin/python -m vla_jetson.diagnostics
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+| Command | What it does |
+| --- | --- |
+| `python3 --version` | Checks the system Python version before creating the environment. |
+| `python3 -m venv .venv` | Uses Python's `venv` module to create a project-local interpreter environment with isolated Python package visibility. |
+| `.venv/bin/python -m vla_jetson.diagnostics` | Runs the diagnostic module with that interpreter. Calling it by path also works without shell activation. |
+| `.venv/bin/python -m unittest discover -s tests -v` | Uses Python's test runner to discover `test*.py` files starting in `tests/` (`-s`) and list each case (`-v`). |
+
+If Ubuntu reports that `ensurepip` is unavailable during environment creation, run `sudo apt update` to refresh package indexes and `sudo apt install python3-venv` to install Ubuntu's virtual environment support for its default Python. Then rerun the environment creation command. `sudo` grants administrator privileges for these package operations. The diagnostic and tests run as a regular user. [Python virtual environments](https://docs.python.org/3.10/library/venv.html)
+
+On Windows, an installed Python 3.10 or newer can run `python -m unittest discover -s tests -v` and `python -m vla_jetson.diagnostics` from the checkout. The Windows report includes Python, storage, and any CUDA compiler or TensorRT binding visible to that interpreter. The Linux-specific Jetson, GPU, and RAM sections are `null` there.
+
+## Read and verify the diagnostic
+
+| Report section | Source, meaning, and cross-check |
+| --- | --- |
+| `system`, `python` | `platform` and `sys` report the OS, kernel, architecture, Python version and executable, and whether that interpreter came from a virtual environment. `.venv/bin/python --version` prints the version of the selected interpreter. |
+| `jetson` | The kernel device tree provides the board model. `/etc/nv_tegra_release` and the `nvidia-l4t-core` Debian package identify the L4T board support release. The installed `nvidia-jetpack`, `nvidia-jetpack-runtime`, or `nvidia-jetpack-dev` metapackages supply JetPack version evidence. `cat /etc/nv_tegra_release` displays the release file. `dpkg-query -W nvidia-l4t-core nvidia-jetpack nvidia-jetpack-runtime nvidia-jetpack-dev` shows package versions and can report missing entries on a component-only installation. Use the [JetPack archive](https://developer.nvidia.com/embedded/jetpack-archive) to look up the L4T release when no metapackage is installed. [NVIDIA package setup](https://docs.nvidia.com/jetson/jetpack/6.2/install-setup/index.html) |
+| `cuda` | `nvcc --version` prints the toolkit compiler release when the compiler is on `PATH`. The collector also tries `/usr/local/cuda/bin/nvcc` and reads the default toolkit's `version.json` when present. It lists installed CUDA toolkit and runtime packages independently because installations can contain multiple versions or only runtime libraries. [NVIDIA CUDA version checks](https://docs.nvidia.com/deeplearning/tensorrt/latest/installing-tensorrt/prerequisites.html) |
+| `tensorrt` | Debian package versions describe the installed libraries and bindings. `python_import_status` records whether the selected interpreter actually imported `tensorrt`. A regular virtual environment can hide system-wide Python bindings. `.venv/bin/python -c 'import tensorrt'` tries the same import directly (`-c` runs the quoted Python code). A child interpreter isolates a failed native import and uses a five-second timeout. |
+| `gpu` | The Linux CUDA driver returns visible device ordinals and names through `cuInit`, `cuDeviceGetCount`, `cuDeviceGet`, and `cuDeviceGetName`. Device enumeration avoids creating a CUDA context or running a kernel. When installed, `tegrastats --interval 1000` independently displays GPU activity under `GR3D_FREQ` at one-second intervals. Press `Ctrl+C` to stop it. [CUDA initialization](https://docs.nvidia.com/cuda/archive/12.6.3/cuda-driver-api/group__CUDA__INITIALIZE.html), [CUDA device queries](https://docs.nvidia.com/cuda/archive/12.6.0/cuda-driver-api/group__CUDA__DEVICE.html), [Tegrastats reference](https://docs.nvidia.com/jetson/archives/r36.5/DeveloperGuide/AT/JetsonLinuxDevelopmentTools/TegrastatsUtility.html) |
+| `ram` | Linux exposes usable system RAM (`MemTotal`) and estimates how much memory new applications can use without swapping (`MemAvailable`). `cat /proc/meminfo` displays both fields. The diagnostic multiplies the kernel's `kB` values by 1,024 to report bytes. The Jetson iGPU and CPU share physical RAM, so available system RAM is a snapshot and gives no guaranteed model allocation size. [Linux memory fields](https://man7.org/linux/man-pages/man5/proc_meminfo.5.html), [CUDA for Tegra memory](https://docs.nvidia.com/cuda/cuda-for-tegra-appnote/) |
+| `storage` | `shutil.disk_usage` returns total and free bytes for the filesystem containing the selected directory. `df -h .` prints rounded, human-readable values for the current directory. Use `--storage-path` with the directory where model artifacts will live if that directory is on a different mount. |
+
+Individual readings may be `null`, and package maps may be empty when their sources are unavailable. GPU status is `detected`, `no_devices`, `unavailable`, or `driver_error`. TensorRT reports `importable`, `not_found` when the module is invisible to the interpreter, `import_failed` when the attempted import fails, or `probe_failed` when the child process cannot start or times out. Exit code `0` means a report was produced. Invalid arguments or an inaccessible storage directory exit with code `2`.
+
+## Dependencies
+
+| Dependency | Why Phase 1 uses it |
+| --- | --- |
+| Python standard library | `argparse`, `json`, and `logging` handle the CLI, report, and messages. `pathlib`, `platform`, `sys`, `re`, and `shutil` read files and system metadata, parse versions, locate `nvcc`, and measure disk space. `subprocess` runs optional commands with a timeout and no shell. The TensorRT child uses `importlib.util` to check module visibility before importing. |
+| `ctypes` and `libcuda.so.1` | `ctypes` calls the C API in the existing NVIDIA driver, passing typed output pointers for device IDs and counts and a buffer for names. If the driver is unavailable, the diagnostic still produces the report and records the GPU probe status. |
+| Jetson Linux files and optional system commands | `dpkg-query` reads the local Debian package database once, using a tab-delimited format and keeping rows in the `installed` state. `nvcc` reports the installed compiler release when the development toolkit is available. The NVIDIA release file, device tree, and `/proc/meminfo` expose the remaining Linux metadata. |
+| `unittest`, `unittest.mock`, and `tempfile` | These standard-library modules run tests, supply controlled probe inputs, and create temporary directories for storage checks. |
+
+The project has zero third-party Python requirements. JetPack, CUDA, and TensorRT are inspected as part of the machine's existing environment.
+
+## Logging and tests
+
+Log from each module with `logging.getLogger(__name__)` and configure logging at the CLI boundary. Use `INFO` for normal progress, `DEBUG` for probe details and expected missing sources, `WARNING` for timeouts or failed live checks, and `ERROR` for any future operation that cannot complete. JSON goes to standard output and logs go to standard error.
+
+```bash
+mkdir -p artifacts
+.venv/bin/python -m vla_jetson.diagnostics --storage-path . --log-level DEBUG > artifacts/jetson-diagnostics.json
+```
+
+`mkdir -p` creates `artifacts/` if needed. `--storage-path .` selects the current directory's filesystem and `--log-level DEBUG` shows details for attempted probes. The shell's `>` writes standard output to the JSON file and replaces any previous contents of that file. Logs stay visible in the terminal.
+
+Add tests under `tests/` with filenames beginning in `test_` and test methods beginning in `test_`. Supply deterministic inputs at file, command, or driver boundaries for unit tests. CLI smoke tests should assert platform-independent behavior. Run the same test command before and after each change, then use the Jetson checklist in the [learning log](LEARNING_LOG.md) to validate that the board reports the expected data.
