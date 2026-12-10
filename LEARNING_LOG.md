@@ -85,6 +85,20 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Evaluation** — The same 32 windows and initial-noise hashes pair every result. SO-100 demonstration error and drift from FP16 answer different questions. The LIBERO checkpoint declares different state and action dimensions, and closed-loop evaluation would need a separate simulator and transport check. [Hardware report](docs/PHASE3_5_HARDWARE_REPORT.md), [walkthrough](docs/learning/PHASE3_5_WALKTHROUGH.md)
 
+## Phase 4 low-rank and tensor-network compression
+
+**Spectra** — The Jetson computed 302 reduced SVDs in 85.6 seconds using four CPU threads. The expert MLPs needed a median 82.6% of full rank to keep 95% of weight energy. The three linears that met the 95% threshold while staying under the rank budget were early vision MLPs.
+
+**Implementation** — The SVD adapter stores two FP16 factors and applies them with two separate linear operations. The TT-Matrix prototype groups the input and output modes and contracts one pair at a time. The small Jacobi implementation shows how a singular basis can be obtained by orthogonalizing columns with rotations. The full checkpoint preparation uses the installed PyTorch decomposition.
+
+**Evaluation** — Kept the previous episodes, frame windows, normalization and explicit initial action noise. Recorded both agreement with demonstrations and drift from the original FP16 predictions. Counted linear FLOPs from the actual call shapes, with separate event timings and board telemetry for measured runtime. [Technical report](docs/PHASE4_TENSOR_COMPRESSION_REPORT.md), [walkthrough](docs/learning/PHASE4_TENSOR_COMPRESSION_WALKTHROUGH.md)
+
+**Hardware** — Cutting counted linear FLOPs by 50.9% reduced storage by 41.3% in the broadest-saving plan. Latency was slightly slower than either FP16 control and demonstration RMSE rose from 14.78 to 25.70. The expert gate trace showed two launches per factorized call. The largest vision projection did run faster at lower ranks in isolation.
+
+**Selective check** — A one-layer follow-up on the most compressible vision MLP input was the only compressed plan within both offline error limits. It saved 0.053% of total archive size and ran at 852 ms. The two FP16 controls ran at 849 and 831 ms.
+
+**Tensor Train** — The small known-answer case passed. On the real expert gate, direct TT-Matrix contractions were slower and had at least 92.3% relative weight error across the tested layouts and rank caps. Tensor Train remained a standalone prototype for this phase.
+
 ## Entry template
 
 - **Date and machine**

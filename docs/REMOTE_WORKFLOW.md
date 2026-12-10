@@ -249,3 +249,74 @@ python3 -s -m scripts.summarize_phase35_trace --trace artifacts/phase35/trt-disp
 ```
 
 The pilot's `benchmark.json` records its engine layer inspection, archive receipt and measured actions. Check its ordered episode indices, frame indices, target actions and initial-noise digests against `fp16-control/benchmark.json` before calculating paired drift. Use `action_error` from `vla_jetson.benchmark_metrics` on the two ordered prediction arrays.
+
+## Phase 4 low-rank and tensor-network compression
+
+Reuse the pinned Phase 2 environment, cached assets, reference statistics, and Phase 3.5 FP16 results. Sync the repository first. Prepare a fresh bundle from the pinned checkpoint. The script checks its hash, counts linear invocations for one matched observation, moves the policy to CPU, computes exactly one reduced SVD per eligible linear, and writes one maximum-rank FP16 factor pair per MLP. Every smaller rank slices that same pair. The per-layer hashes verify the cache before inference.
+
+```bash
+mkdir -p artifacts/phase4
+export HF_HUB_OFFLINE=1
+OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 .venv-phase2/bin/python -s -m scripts.prepare_phase4 \
+    --assets artifacts/phase2/assets --statistics artifacts/phase2/reference-stats.json \
+    --output artifacts/phase4/bundle
+```
+
+Run one policy process at a time in the order below. `--phase3` reuses the identical noise, timing, and archive protocol. The outputs use fresh folders, and the two FP16 runs bracket the variants. `energy-95` requires at least one layer to qualify in the bundle.
+
+```bash
+base=artifacts/phase4
+common=(--assets artifacts/phase2/assets --refinement --dataset-stats artifacts/phase2/reference-stats.json
+        --phase3 --precision fp16 --seed 1729 --telemetry-ms 100 --warmups 4 --per-episode 8
+        --factor-bundle "$base/bundle")
+run_case() {
+    local label="$1" plan="$2" status=0
+    shift 2
+    sleep 3
+    .venv-phase2/bin/python -s -m vla_jetson.smolvla_benchmark "${common[@]}" \
+        --factor-plan "$plan" --output "$base/$label" "$@" >"$base/$label.log" 2>&1 || status="$?"
+    printf '%s\n' "$status" > "$base/$label.exit"
+}
+run_case fp16-start fp16
+for plan in rank-75 expert-75 rank-25 vision-75 rank-90 language-75 rank-50 energy-95 selective-8; do
+    run_case "$plan" "$plan"
+done
+run_case fp16-end fp16
+run_case selective-8-reload selective-8 --load-factor-archive "$base/selective-8/policy.pt"
+python3 -s -m scripts.compare_phase4 --runs "$base" --historical artifacts/phase35
+```
+
+The comparison verifies the software settings, targets, explicit noise hashes, and both FP16 replays. The archive reload checks that the factorized state exactly reproduces the original predictions. The benchmark reconstructs the policy topology from pinned assets before loading the archive with `weights_only=True`.
+
+Run the operation-level probes once the policy runs have finished. The GEMM benchmark times warmed operations first, then starts a separate Nsight capture. The TT command checks a toy tensor, checks direct contraction against an offline oracle on the pinned expert gate, and times two mode layouts and four TT rank caps. Neither command alters the environment or rewrites Phase 3.5 outputs.
+
+```bash
+nsys profile --sample=none --cpuctxsw=none --trace=cuda,nvtx --capture-range=cudaProfilerApi \
+    --capture-range-end=stop -o "$base/micro-trace" .venv-phase2/bin/python -s -m scripts.micro_phase4 \
+    --trace artifacts/phase35/fp16-events.json --nsight --output "$base/micro.json"
+nsys export --type=sqlite --output "$base/micro-trace.sqlite" "$base/micro-trace.nsys-rep"
+python3 -s -m scripts.summarize_phase35_trace --trace "$base/micro-trace.sqlite" --output "$base/micro-kernels.json"
+python3 -s -m scripts.analyze_phase4_trace --trace "$base/micro-trace.sqlite" --output "$base/micro-launches.json"
+OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 .venv-phase2/bin/python -s -m scripts.probe_tt_phase4 \
+    --checkpoint artifacts/phase2/assets/model/model.safetensors --output "$base/tensor-train.json"
+OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 .venv-phase2/bin/python -s -m scripts.audit_phase4_factors \
+    --bundle "$base/bundle" --checkpoint artifacts/phase2/assets/model/model.safetensors \
+    --output "$base/factor-audit.json"
+.venv-phase2/bin/python -s -m unittest discover -s tests -v
+```
+
+The optional one-layer follow-up uses the lowest-residual layer from the same checkpoint-only ranking. Run it after the main sweep and probes. It writes a separate bundle and preserves the exact receipt used by the earlier cases.
+
+```bash
+python3 -s -m scripts.derive_phase4_plan --bundle "$base/bundle" --output "$base/followup-bundle"
+run_case selective-1 selective-1 --factor-bundle "$base/followup-bundle"
+python3 -s -m scripts.compare_phase4 --runs "$base" --historical artifacts/phase35
+```
+
+Copy the JSON, CSV, logs, and Nsight artifacts over SCP. Keep the model archives and factor caches with the pinned assets on the Jetson. Generate the standalone SVGs locally with the existing Matplotlib installation. Matplotlib is used only to render the plots. It is unnecessary for Jetson inference and data collection.
+
+```powershell
+python -m scripts.plot_phase4 --comparison artifacts/phase4/comparison.json --output docs/figures
+```
+
+[Phase 4 walkthrough](learning/PHASE4_TENSOR_COMPRESSION_WALKTHROUGH.md)

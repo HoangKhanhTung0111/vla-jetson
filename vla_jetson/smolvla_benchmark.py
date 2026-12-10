@@ -206,7 +206,14 @@ def run(args: argparse.Namespace) -> None:
         counts[str(parameter.dtype)] += parameter.numel()
     if set(counts) != {str(dtype)}:
         raise RuntimeError(f"Unexpected parameter dtypes: {counts}")
-    preparation, activation_calibration, native = None, None, None
+    preparation, activation_calibration, native, factorization = None, None, None, None
+    if args.factor_plan is not None:
+        from .smolvla_low_rank import install_plan
+        from .smolvla_ptq import read_archive
+
+        factorization = install_plan(policy, args.factor_bundle, args.factor_plan, input_manifest["model"]["weights_sha256"])
+        if args.load_factor_archive is not None:
+            read_archive(policy, args.load_factor_archive, factorization, None)
     if args.quantization is not None:
         from .smolvla_ptq import apply_ptq, read_archive
 
@@ -334,7 +341,7 @@ def run(args: argparse.Namespace) -> None:
             archive = {"filename": args.load_archive.name, "bytes": args.load_archive.stat().st_size,
                        "sha256": sha256(args.load_archive)}
         else:
-            archive = write_archive(policy, args.output / "policy.pt", native if native is not None else preparation,
+            archive = write_archive(policy, args.output / "policy.pt", factorization or native or preparation,
                                     activation_calibration)
         with torch.inference_mode(), profile_materialization(policy) as events:
             probe = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], False, autocast_dtype, True)
@@ -349,6 +356,8 @@ def run(args: argparse.Namespace) -> None:
         }
     if native is not None:
         report["phase35"] = native
+    if factorization is not None:
+        report["phase4"] = factorization | {"archive": archive}
     rows = []
     for row in trials:
         error = metrics.action_error(row["prediction"], row["target"])
@@ -375,6 +384,9 @@ def main() -> None:
     parser.add_argument("--native-calibration", type=Path, help="validated Phase 3 W8A8 report for native INT8 scales")
     parser.add_argument("--cuda-trace-after-timing", action="store_true", help="capture only the post-timing dtype audit")
     parser.add_argument("--stage-packed", action="store_true", help="restore a packed W8A16 or W4A16 archive to resident FP16")
+    parser.add_argument("--factor-plan", help="Phase 4 SVD plan, or fp16 for the control")
+    parser.add_argument("--factor-bundle", type=Path, help="directory containing the Phase 4 spectra and cached factors")
+    parser.add_argument("--load-factor-archive", type=Path, help="strictly reload a measured Phase 4 policy archive")
     parser.add_argument("--warmups", type=int, default=4)
     parser.add_argument("--per-episode", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1729)
@@ -404,6 +416,12 @@ def main() -> None:
             parser.error("The native INT8 path requires a Phase 3 W8A8 calibration receipt")
     if args.stage_packed and (args.load_archive is None or args.quantization not in ("w8a16", "w4a16")):
         parser.error("Startup staging requires a verified W8A16 or W4A16 archive")
+    if args.factor_plan is not None:
+        if (args.factor_bundle is None or not args.phase3 or args.precision != "fp16" or args.native_only
+                or args.quantization is not None or args.native_plan is not None):
+            parser.error("Factor plans require --factor-bundle, --phase3 and FP16 autocast with no PTQ variant")
+    elif args.factor_bundle is not None or args.load_factor_archive is not None:
+        parser.error("Supply a factor plan to use a factor bundle or archive")
     run(args)
 
 
