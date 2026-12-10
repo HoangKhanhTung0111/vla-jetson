@@ -175,13 +175,30 @@ def run(args: argparse.Namespace) -> None:
     if sha256(weights) != manifest()["model"]["weights_sha256"]:
         raise ValueError("Checkpoint bytes do not match the pinned model")
     episodes = REFINEMENT_EPISODES if args.refinement else EPISODES
+    phase45 = None
+    if args.phase45_split is not None:
+        from .phase45_data import splits, verify_split
+
+        episodes = splits()[args.phase45_split]
+        phase45 = {"split": args.phase45_split}
+        if args.phase45_split == "heldout":
+            freeze = json.loads(args.phase45_freeze.read_text(encoding="utf-8"))
+            expected = freeze["heldout_runs"][args.output.name]
+            if (expected["plan"] != args.factor_plan
+                    or expected["bundle_sha256"] != sha256(args.factor_bundle / "spectra.json")
+                    or freeze["episodes"] != list(episodes)):
+                raise ValueError("Held-out run differs from the frozen validation decision")
+            phase45["freeze_sha256"] = sha256(args.phase45_freeze)
     input_manifest = manifest()
     input_manifest["dataset"]["episodes"] = list(episodes)
     dataset = args.assets / "dataset"
-    dataset_hashes = refinement_files() if args.refinement else {}
-    for name, expected in dataset_hashes.items():
-        if sha256(dataset / name) != expected:
-            raise ValueError(f"Evaluation file does not match the pinned SHA-256: {name}")
+    if phase45 is not None:
+        dataset_hashes = verify_split(dataset, args.phase45_split)
+    else:
+        dataset_hashes = refinement_files() if args.refinement else {}
+        for name, expected in dataset_hashes.items():
+            if sha256(dataset / name) != expected:
+                raise ValueError(f"Evaluation file does not match the pinned SHA-256: {name}")
 
     reference = None
     normalization = {"mode": "checkpoint"}
@@ -358,6 +375,8 @@ def run(args: argparse.Namespace) -> None:
         report["phase35"] = native
     if factorization is not None:
         report["phase4"] = factorization | {"archive": archive}
+    if phase45 is not None:
+        report["phase45"] = phase45
     rows = []
     for row in trials:
         error = metrics.action_error(row["prediction"], row["target"])
@@ -387,6 +406,8 @@ def main() -> None:
     parser.add_argument("--factor-plan", help="Phase 4 SVD plan, or fp16 for the control")
     parser.add_argument("--factor-bundle", type=Path, help="directory containing the Phase 4 spectra and cached factors")
     parser.add_argument("--load-factor-archive", type=Path, help="strictly reload a measured Phase 4 policy archive")
+    parser.add_argument("--phase45-split", choices=("validation", "heldout"))
+    parser.add_argument("--phase45-freeze", type=Path, help="validation decision required for held-out runs")
     parser.add_argument("--warmups", type=int, default=4)
     parser.add_argument("--per-episode", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1729)
@@ -422,6 +443,12 @@ def main() -> None:
             parser.error("Factor plans require --factor-bundle, --phase3 and FP16 autocast with no PTQ variant")
     elif args.factor_bundle is not None or args.load_factor_archive is not None:
         parser.error("Supply a factor plan to use a factor bundle or archive")
+    if args.phase45_split and args.factor_plan is None:
+        parser.error("Phase 4.5 requires a factor bundle and plan, including for the FP16 control")
+    if args.phase45_split and (args.warmups, args.per_episode, args.seed, args.telemetry_ms) != (4, 8, 1729, 100):
+        parser.error("Phase 4.5 uses the matched settings of 4 warm-ups, 8 windows, seed 1729 and 100 ms telemetry")
+    if (args.phase45_split == "heldout") != (args.phase45_freeze is not None):
+        parser.error("Supply a frozen selection only for Phase 4.5 held-out runs")
     run(args)
 
 

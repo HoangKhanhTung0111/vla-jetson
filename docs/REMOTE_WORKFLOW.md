@@ -320,3 +320,45 @@ python -m scripts.plot_phase4 --comparison artifacts/phase4/comparison.json --ou
 ```
 
 [Phase 4 walkthrough](learning/PHASE4_TENSOR_COMPRESSION_WALKTHROUGH.md)
+
+## Phase 4.5 activation-aware rank selection
+
+Use the same worktree sync, pinned Jetson Python environment and checkpoint. Phase 4.5 reuses the four cached calibration episodes and downloads 38.2 MB of pinned validation data. Keep the held-out downloads for the frozen follow-up. Run commands from the Jetson project root. Keep timing processes separate.
+
+```bash
+set -e
+root=artifacts/phase45
+assets=artifacts/phase2/assets
+stats=artifacts/phase2/reference-stats.json
+mkdir -p "$root"
+python3 -s -m vla_jetson.phase45_data --dataset "$assets/dataset" --split validation
+export HF_HUB_OFFLINE=1
+OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 .venv-phase2/bin/python -s -m scripts.fit_phase45 \
+    --assets "$assets" --statistics "$stats" --output "$root/fit"
+nsys profile --sample=none --cpuctxsw=none --trace=cuda,nvtx --capture-range=cudaProfilerApi \
+    --capture-range-end=stop -o "$root/hardware-trace" .venv-phase2/bin/python -s -m scripts.probe_phase45 \
+    hardware --fit "$root/fit" --nsight --output "$root/hardware.json"
+nsys export --type=sqlite --output "$root/hardware-trace.sqlite" "$root/hardware-trace.nsys-rep"
+python3 -s -m scripts.analyze_phase4_trace --trace "$root/hardware-trace.sqlite" --output "$root/hardware-launches.json"
+.venv-phase2/bin/python -s -m scripts.probe_phase45 sensitivity --fit "$root/fit" \
+    --assets "$assets" --statistics "$stats" --output "$root/sensitivity.json"
+bash scripts/run_phase45.sh validation "$root"
+```
+
+The fit saves checksummed FP16 factor pairs and an input-moment summary. The hardware command times the two linear operations and then records a separate CUDA trace. Sensitivity probes use one layer per projection class. The validation script chooses aligned ranks, recalibrates the sequential branch, runs the bounded comparison, and creates `freeze.json` with an exclusive write. Each run uses a fresh output directory.
+
+Run the final split after the frozen receipt exists. This downloads only 35.9 MB of pinned held-out files. The runner verifies each selected plan and bundle against the frozen receipt before inference and checks the validation report hash during final analysis.
+
+```bash
+bash scripts/run_phase45.sh heldout "$root"
+.venv-phase2/bin/python -s -m unittest discover -s tests -v
+.venv-phase2/bin/python -I -m pip check
+```
+
+Transfer the JSON, CSV, trace files and logs over SCP. Model archives and factor caches can stay on the Jetson. Use local Matplotlib for the five-axis Pareto figure.
+
+```powershell
+python -m scripts.plot_phase45 --runs artifacts/phase45 --output docs/figures/phase45-pareto.svg
+```
+
+[Phase 4.5 walkthrough](learning/PHASE4_5_WALKTHROUGH.md)

@@ -16,6 +16,8 @@ Phase 3.5 traces the packed-weight latency regression on the Orin NX, tests nati
 
 Phase 4 measures singular spectra across SmolVLA, executes rank-truncated FP16 factors directly, and compares storage, action quality and latency on matched Jetson runs. It also verifies a direct Tensor Train Matrix prototype on a toy case and on a real expert gate. See the [technical report and Pareto plots](docs/PHASE4_TENSOR_COMPRESSION_REPORT.md), [walkthrough](docs/learning/PHASE4_TENSOR_COMPRESSION_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-4-low-rank-and-tensor-network-compression).
 
+Phase 4.5 compares activation-weighted and vanilla SVD at identical ranks, using Jetson GEMM timing and validation sensitivity to choose which MLP layers to compress. A frozen decision is evaluated on a separate SO-100 split. [Technical report](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md), [walkthrough](docs/learning/PHASE4_5_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-45-activation-aware-rank-selection)
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -29,6 +31,7 @@ Phase 4 measures singular spectra across SmolVLA, executes rank-truncated FP16 f
 | `vla_jetson/quantization.py`, `vla_jetson/smolvla_ptq.py` | Implement affine quantization, nibble packing, packed linear wrappers, and activation range collection. |
 | `vla_jetson/native_ptq.py` | Adapts packed weights to verified CUDA operators and restores the original packed archive once for the dense FP16 path. |
 | `vla_jetson/low_rank.py`, `vla_jetson/smolvla_low_rank.py`, `vla_jetson/tensor_train.py` | Construct SVD factors, install checkpoint-bound plans, and execute a standalone TT-Matrix contraction. |
+| `vla_jetson/activation_svd.py`, `vla_jetson/phase45_data.py` | Collect activation moments, fit rank-truncated FP16 factors, and verify the disjoint episode splits. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |

@@ -99,6 +99,16 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Tensor Train** — The small known-answer case passed. On the real expert gate, direct TT-Matrix contractions were slower and had at least 92.3% relative weight error across the tested layouts and rank caps. Tensor Train remained a standalone prototype for this phase.
 
+## Phase 4.5 activation-aware low rank
+
+**Activation weighting** — Full Cholesky weighting preserved correlations in the average input outer product. The 40-layer target plan reduced the median regularized calibration residual from 0.425 with vanilla SVD to 0.054 at the same ranks. These are local reconstruction errors. Paired action drift is measured separately.
+
+**Profiling** — Factorization helped several vision GEMMs in isolation. Every tested rank was slower for the sampled language and expert GEMMs. The CUDA trace recorded two launches per factorized call and the intermediate activation incurs a write and read. The rank search used those actual shape measurements.
+
+**Split control** — Kept normalization on episodes 3–9, reused the four calibration episodes, and selected the configuration from separate validation episodes. The final held-out split is downloaded only after the selection receipt is written. [Technical report](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md), [walkthrough](docs/learning/PHASE4_5_WALKTHROUGH.md)
+
+**Outcome** — The 10.41% plans exceeded the validation drift limit after both independent weighting and sequential refitting. The frozen 2.10% vision plan stayed within both quality limits on held-out episodes. It ran at 815.92 ms inside the FP16 timing range and drifted 1.21 MAE. Vanilla SVD at the same ranks drifted 7.05 MAE.
+
 ## Entry template
 
 - **Date and machine**
