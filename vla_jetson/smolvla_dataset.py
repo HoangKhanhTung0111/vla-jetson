@@ -7,9 +7,18 @@ import math
 from pathlib import Path
 from statistics import fmean, pstdev
 
-from .smolvla_assets import CAMERAS, DATASET_REPO, DATASET_REVISION, EPISODES, dataset_files, download
+from .smolvla_assets import CAMERAS, DATASET_REPO, DATASET_REVISION, EPISODES, dataset_files, download, sha256
 
 REFERENCE_EPISODES = tuple(range(3, 10))
+REFERENCE_SHA256 = (
+    "df09739b5c4a585178ece4cec3f03d8b617f486dfce069425f68b85da0d0b1b3",
+    "32528566aefe29b2f3a0a66edc5c7e24050aa127ae0da82660c31ef4adb8ec4b",
+    "6bb27719dbcd27d0a34d9ef962c753068f276eae23c11b37b0c0136b4ca5d4ed",
+    "d86d783dc9e734b1cbaa0a505fb81e1b8019afd856dc696fc3aa933c4dbf7e2a",
+    "d76305c642643a324d2224a125964009c1a6f78389bd3bfe228c194e47ba32f9",
+    "80068796cb33f4bae6af8de5f5f3aa559ff2113c4391793a58e3b35a100999d3",
+    "ce4aa8b6115fc682298e210416a2e440be18b170be82b1669b1d177015310417",
+)
 
 
 @dataclass
@@ -49,7 +58,7 @@ def decode_frames(path: Path, timestamps: dict[int, float], fps: float) -> dict:
     raise ValueError(f"Video ended before all requested frames in {path.name}")
 
 
-def load_observations(root: Path, horizon: int, warmups: int, per_episode: int) -> tuple:
+def load_observations(root: Path, horizon: int, warmups: int, per_episode: int, episodes=EPISODES) -> tuple:
     import pyarrow.parquet as parquet
 
     info = json.loads((root / "meta/info.json").read_text(encoding="utf-8"))
@@ -66,7 +75,7 @@ def load_observations(root: Path, horizon: int, warmups: int, per_episode: int) 
 
     warmup_examples, measured_examples = [], []
     columns = ["episode_index", "frame_index", "timestamp", "task_index", "observation.state", "action"]
-    for episode in EPISODES:
+    for episode in episodes:
         table, videos = dataset_files(episode)
         rows = parquet.read_table(root / table, columns=columns).to_pylist()
         for index, row in enumerate(rows):
@@ -76,7 +85,7 @@ def load_observations(root: Path, horizon: int, warmups: int, per_episode: int) 
                 raise ValueError(f"Unexpected parquet timestamp for episode {episode}, frame {index}")
         starts = measured_starts(len(rows), horizon, per_episode)
         warm_starts = []
-        if episode == EPISODES[0]:
+        if episode == episodes[0]:
             warm_starts = [index for index in range(len(rows) - horizon + 1) if index not in starts][:warmups]
             if len(warm_starts) < warmups:
                 raise ValueError("Episode is too short for the requested warm-up count")
@@ -93,17 +102,20 @@ def load_observations(root: Path, horizon: int, warmups: int, per_episode: int) 
     return info, warmup_examples, measured_examples
 
 
-def reference_statistics(dataset: Path) -> dict:
+def reference_statistics(dataset: Path, *, fetch: bool = True) -> dict:
     """Measure joint scales on episodes disjoint from all benchmark windows."""
     import pyarrow.parquet as parquet
 
     keys = ("observation.state", "action")
     columns = {key: [] for key in keys}
     base = f"https://huggingface.co/datasets/{DATASET_REPO}/resolve/{DATASET_REVISION}"
-    for episode in REFERENCE_EPISODES:
+    for episode, expected_hash in zip(REFERENCE_EPISODES, REFERENCE_SHA256, strict=True):
         name, _ = dataset_files(episode)
         path = dataset / name
-        download(f"{base}/{name}", path, limit=100_000)
+        if fetch:
+            download(f"{base}/{name}", path, limit=100_000)
+        if sha256(path) != expected_hash:
+            raise ValueError(f"Reference parquet does not match the pinned revision: {name}")
         table = parquet.read_table(path, columns=["episode_index", *keys]).to_pydict()
         if set(table["episode_index"]) != {episode}:
             raise ValueError(f"Unexpected reference episode in {name}")
@@ -120,6 +132,13 @@ def reference_statistics(dataset: Path) -> dict:
         stats[key] = {"mean": [fmean(joint) for joint in joints], "std": std}
     return {"dataset_revision": DATASET_REVISION, "episodes": list(REFERENCE_EPISODES),
             "rows": len(columns["action"]), "stats": stats}
+
+
+def verify_reference(dataset: Path, reference: dict, evaluation_episodes: tuple[int, ...]) -> None:
+    if set(reference["episodes"]) & set(evaluation_episodes):
+        raise ValueError("Reference and evaluation episodes overlap")
+    if reference != reference_statistics(dataset, fetch=False):
+        raise ValueError("Statistics do not match the pinned reference-only parquet files")
 
 
 def main() -> None:

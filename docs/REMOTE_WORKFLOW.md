@@ -103,3 +103,45 @@ HF_HUB_OFFLINE=1 .venv-phase2/bin/python -s -m vla_jetson.smolvla_benchmark \
     --assets artifacts/phase2/assets --dataset-stats artifacts/phase2/reference-stats.json \
     --output artifacts/phase2/reference-normalization
 ```
+
+## Phase 2.5 floating-point baseline
+
+Reuse the verified CUDA environment from Phase 2 and point `CACHED_WEIGHTS` at the existing checkpoint. Run from the remote project root. The first command stages the four additional evaluation episodes and checks their Parquet and video files against the pinned revision. The second builds the reference receipt from the seven calibration episodes.
+
+```bash
+mkdir -p artifacts/phase25
+.venv-phase2/bin/python -s -m vla_jetson.smolvla_assets --refinement \
+    --cached-weights "$CACHED_WEIGHTS" --assets artifacts/phase2/assets
+.venv-phase2/bin/python -s -m vla_jetson.smolvla_dataset \
+    --dataset artifacts/phase2/assets/dataset --output artifacts/phase25/reference-stats.json
+.venv-phase2/bin/python -s -m unittest discover -s tests -v
+```
+
+The following loop expects a fresh run directory for each precision. It uses two precision orders and keeps the amount of warm-up and the input selection fixed. `--profile-chunks 3` adds detached profiling passes after timed measurement in the first sweep. The parameter expansions select the precision and sweep from each output name. On a shared board, run one process at a time and use an SSH session that stays connected or an existing detached-session mechanism.
+
+```bash
+export HF_HUB_OFFLINE=1
+for entry in 1-fp32 1-fp16 1-bf16 2-bf16 2-fp16 2-fp32; do
+    precision="${entry#*-}"
+    profile=0
+    if test "${entry%%-*}" = 1; then profile=3; fi
+    sleep 8
+    .venv-phase2/bin/python -s -m vla_jetson.smolvla_benchmark \
+        --refinement --precision "$precision" --assets artifacts/phase2/assets \
+        --dataset-stats artifacts/phase25/reference-stats.json --warmups 4 --per-episode 8 \
+        --seed 1729 --telemetry-ms 100 --profile-chunks "$profile" \
+        --output "artifacts/phase25/$entry" >"artifacts/phase25/$entry.log" 2>&1 || break
+done
+```
+
+The comparison command validates that all six runs used the same inputs and calculates the pooled performance and per-joint errors. The audit command independently checks the first FP32 run's targets against the pinned Parquet data and exercises the pre- and postprocessors with known inputs.
+
+```bash
+.venv-phase2/bin/python -s -m scripts.compare_phase25 \
+    --runs artifacts/phase25 --output artifacts/phase25/comparison.json
+.venv-phase2/bin/python -s -m scripts.audit_phase25 \
+    --assets artifacts/phase2/assets --reference artifacts/phase25/reference-stats.json \
+    --benchmark artifacts/phase25/1-fp32/benchmark.json --output artifacts/phase25/action-audit.json
+```
+
+Use SCP to retrieve the artifacts for analysis. The benchmark folders contain JSON and CSV data, and the parent folder contains logs and the comparison and audit summaries. Git ignores all of them. See the [Phase 2.5 walkthrough](learning/PHASE2_5_WALKTHROUGH.md) for precision, units, and measurement boundaries.

@@ -1,10 +1,15 @@
 """Test benchmark contracts without Jetson hardware or model weights."""
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from vla_jetson.benchmark_metrics import action_error, percentile, quality, timing
-from vla_jetson.smolvla_assets import dataset_files, manifest
-from vla_jetson.smolvla_dataset import REFERENCE_EPISODES, measured_starts
+from vla_jetson.benchmark_metrics import action_error, percentile, quality, rail_energy, timing
+from vla_jetson.smolvla_assets import REFINEMENT_EPISODES, dataset_files, manifest, refinement_files
+from vla_jetson.smolvla_dataset import REFERENCE_EPISODES, measured_starts, verify_reference
+from vla_jetson.smolvla_runtime import checkpoint_storage
 from vla_jetson.tegrastats import parse
 
 
@@ -26,6 +31,22 @@ class BenchmarkMetricTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 action_error(bad, [[1]])
 
+    def test_scores_each_dimension_in_dataset_order(self):
+        rows = [{"prediction": [[2, 0], [4, 1]], "target": [[0, 0], [0, 1]], "state": [1, 1]}]
+        scores = quality(rows, ["shoulder", "gripper"])
+        self.assertEqual(scores["policy"]["full_chunk_by_dimension"]["shoulder"]["mae"], 3)
+        self.assertEqual(scores["policy"]["first_action_by_dimension"]["gripper"]["rmse"], 0)
+        self.assertEqual(scores["hold_current_state"]["full_chunk_by_dimension"]["gripper"]["mae"], 0.5)
+
+    def test_energy_integrates_actual_clock_and_extends_edge_samples(self):
+        samples = [{"elapsed_ms": 200, "vdd_in_mw": 10_000}, {"elapsed_ms": 600, "vdd_in_mw": 30_000}]
+        energy = rail_energy(samples, 1000, 2)
+        self.assertAlmostEqual(energy["estimated_board_joules"], 22)
+        self.assertAlmostEqual(energy["estimated_joules_per_chunk"], 11)
+        self.assertAlmostEqual(energy["interior_coverage_fraction"], 0.4)
+        with self.assertRaises(ValueError):
+            rail_energy(samples[::-1], 1000, 2)
+
 
 class DatasetSelectionTests(unittest.TestCase):
     def test_stratified_starts_leave_complete_windows(self):
@@ -39,6 +60,32 @@ class DatasetSelectionTests(unittest.TestCase):
         parquet, videos = dataset_files(2)
         self.assertTrue(parquet.endswith("episode_000002.parquet"))
         self.assertEqual(set(videos), {"top", "wrist"})
+
+    def test_refinement_evaluation_does_not_reuse_prior_windows_or_reference_episodes(self):
+        self.assertTrue(set(REFINEMENT_EPISODES).isdisjoint(REFERENCE_EPISODES))
+        self.assertTrue(set(REFINEMENT_EPISODES).isdisjoint(manifest()["dataset"]["episodes"]))
+        self.assertEqual(len(refinement_files()), 12)
+
+    def test_reference_receipt_rejects_overlap_and_unverified_statistics(self):
+        with patch("vla_jetson.smolvla_dataset.reference_statistics", return_value={"episodes": [3]}) as stats:
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                verify_reference(Path("unused"), {"episodes": [10]}, (10,))
+            stats.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "do not match"):
+                verify_reference(Path("unused"), {"episodes": [4]}, (10,))
+            verify_reference(Path("unused"), {"episodes": [3]}, (10,))
+
+
+class CheckpointStorageTests(unittest.TestCase):
+    def test_storage_inventory_reads_header_without_loading_weights(self):
+        header = json.dumps({"a": {"dtype": "BF16", "shape": [2], "data_offsets": [0, 4]},
+                             "b": {"dtype": "F32", "shape": [], "data_offsets": [4, 8]}}).encode()
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "sample.safetensors"
+            checkpoint.write_bytes(len(header).to_bytes(8, "little") + header + bytes(8))
+            inventory = checkpoint_storage(checkpoint)
+            self.assertEqual(inventory["BF16"], {"tensors": 1, "elements": 2, "bytes": 4})
+            self.assertEqual(inventory["F32"], {"tensors": 1, "elements": 1, "bytes": 4})
 
 
 class TegrastatsTests(unittest.TestCase):

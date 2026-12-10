@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 import csv
 from datetime import datetime, timezone
 from importlib import metadata
@@ -13,8 +14,9 @@ import subprocess
 from time import perf_counter_ns
 
 from . import benchmark_metrics as metrics
-from .smolvla_assets import CAMERAS, DATASET_REVISION, EPISODES, manifest, sha256
-from .smolvla_dataset import load_observations
+from .smolvla_assets import CAMERAS, DATASET_REVISION, EPISODES, REFINEMENT_EPISODES, manifest, refinement_files, sha256
+from .smolvla_dataset import load_observations, verify_reference
+from .smolvla_runtime import checkpoint_storage, observe_dtypes, profile_stages
 from .system_info import collect_report
 from .tegrastats import Sampler
 
@@ -29,7 +31,7 @@ def processor_stats(path: Path) -> dict:
     return stats
 
 
-def load_policy(assets: Path, dataset_stats: dict | None):
+def load_policy(assets: Path, dataset_stats: dict | None, dtype):
     from lerobot.configs.policies import PreTrainedConfig
     from lerobot.policies.factory import make_pre_post_processors
     from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
@@ -40,7 +42,7 @@ def load_policy(assets: Path, dataset_stats: dict | None):
     config.vlm_model_name = str(backbone)
     # The policy checkpoint contains the VLM tensors. Load the complete policy once.
     config.load_vlm_weights = False
-    policy = SmolVLAPolicy.from_pretrained(model, config=config, strict=True).float().eval()
+    policy = SmolVLAPolicy.from_pretrained(model, config=config, strict=True).to(dtype=dtype).eval()
     # Supply the saved values explicitly so LeRobot does not round-trip them through NumPy.
     normalizer = processor_stats(model / "policy_preprocessor_step_5_normalizer_processor.safetensors")
     unnormalizer = processor_stats(model / "policy_postprocessor_step_0_unnormalizer_processor.safetensors")
@@ -59,7 +61,7 @@ def load_policy(assets: Path, dataset_stats: dict | None):
     }
 
 
-def infer(torch, policy, preprocess, postprocess, example, seed: int, record_shapes: bool):
+def infer(torch, policy, preprocess, postprocess, example, seed: int, record_shapes: bool, autocast_dtype):
     raw = {"observation.state": torch.tensor(example.state, dtype=torch.float32), "task": example.task}
     for key, rgb in example.frames.items():
         # The Jetson wheel's NumPy bridge targets NumPy 1.x. Pass RGB bytes via the buffer protocol.
@@ -72,7 +74,9 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
     batch = preprocess(raw)
     torch.cuda.synchronize()
     policy_start = perf_counter_ns()
-    chunk = policy.predict_action_chunk(batch)
+    autocast = torch.autocast("cuda", dtype=autocast_dtype) if autocast_dtype is not None else nullcontext()
+    with autocast:
+        chunk = policy.predict_action_chunk(batch)
     torch.cuda.synchronize()
     policy_end = perf_counter_ns()
     prediction = postprocess(chunk).detach().cpu()
@@ -91,6 +95,10 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
             "raw": {key: list(tensor.shape) for key, tensor in raw.items() if torch.is_tensor(tensor)},
             "policy_input": {key: list(tensor.shape) for key, tensor in batch.items() if torch.is_tensor(tensor)},
             "output": list(prediction.shape),
+        }
+        result["dtypes"] = {
+            "processor_output": {key: str(tensor.dtype) for key, tensor in batch.items() if torch.is_tensor(tensor)},
+            "policy_output": str(chunk.dtype), "postprocessor_output": str(prediction.dtype),
         }
     return result
 
@@ -117,6 +125,10 @@ def run(args: argparse.Namespace) -> None:
 
     if not torch.cuda.is_available():
         raise RuntimeError("This baseline requires a working CUDA-enabled PyTorch")
+    if args.precision == "bf16" and not torch.cuda.is_bf16_supported(including_emulation=False):
+        raise RuntimeError("CUDA does not report native BF16 support")
+    dtype = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}[args.precision]
+    autocast_dtype = dtype if args.precision != "fp32" and not args.native_only else None
     if json.loads((args.assets / "assets.json").read_text(encoding="utf-8")) != manifest():
         raise ValueError("Inputs must match the pinned asset manifest")
     args.output.mkdir(parents=True, exist_ok=False)
@@ -126,19 +138,27 @@ def run(args: argparse.Namespace) -> None:
     weights = args.assets / "model/model.safetensors"
     if sha256(weights) != manifest()["model"]["weights_sha256"]:
         raise ValueError("Checkpoint bytes do not match the pinned model")
+    episodes = REFINEMENT_EPISODES if args.refinement else EPISODES
+    dataset = args.assets / "dataset"
+    dataset_hashes = refinement_files() if args.refinement else {}
+    for name, expected in dataset_hashes.items():
+        if sha256(dataset / name) != expected:
+            raise ValueError(f"Evaluation file does not match the pinned SHA-256: {name}")
 
     reference = None
     normalization = {"mode": "checkpoint"}
     if args.dataset_stats is not None:
         reference = json.loads(args.dataset_stats.read_text(encoding="utf-8"))
-        if reference["dataset_revision"] != DATASET_REVISION or set(reference["episodes"]) & set(EPISODES):
+        if reference["dataset_revision"] != DATASET_REVISION or set(reference["episodes"]) & set(episodes):
             raise ValueError("Reference statistics must use the pinned revision and separate episodes")
         if set(reference["stats"]) != {"observation.state", "action"}:
             raise ValueError("Reference statistics must include both state and action")
+        if args.refinement:
+            verify_reference(dataset, reference, episodes)
         normalization = {"mode": "dataset_reference", "reference": reference,
                          "reference_sha256": sha256(args.dataset_stats)}
     policy, preprocess, postprocess, stat_features = load_policy(
-        args.assets.resolve(), reference["stats"] if reference is not None else None,
+        args.assets.resolve(), reference["stats"] if reference is not None else None, dtype,
     )
     normalization.update(stat_features)
     torch.set_float32_matmul_precision("highest")
@@ -146,15 +166,16 @@ def run(args: argparse.Namespace) -> None:
     counts: Counter = Counter()
     for parameter in policy.parameters():
         counts[str(parameter.dtype)] += parameter.numel()
-    if set(counts) != {"torch.float32"}:
+    if set(counts) != {str(dtype)}:
         raise RuntimeError(f"Unexpected parameter dtypes: {counts}")
     info, warmups, measured = load_observations(
-        args.assets / "dataset", policy.config.chunk_size, args.warmups, args.per_episode,
+        dataset, policy.config.chunk_size, args.warmups, args.per_episode, episodes,
     )
+    torch.cuda.empty_cache()
     trials = []
     with torch.inference_mode():
         for index, example in enumerate(warmups):
-            infer(torch, policy, preprocess, postprocess, example, args.seed + index, False)
+            infer(torch, policy, preprocess, postprocess, example, args.seed + index, False, autocast_dtype)
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
         memory_before = torch.cuda.memory_allocated()
@@ -163,7 +184,7 @@ def run(args: argparse.Namespace) -> None:
             start = perf_counter_ns()
             for index, example in enumerate(measured):
                 trials.append(infer(torch, policy, preprocess, postprocess, example,
-                                    args.seed + len(warmups) + index, index == 0))
+                                    args.seed + len(warmups) + index, index == 0, autocast_dtype))
                 print(f"Measured {index + 1}/{len(measured)} chunks", flush=True)
             end = perf_counter_ns()
         gpu_memory = {
@@ -174,18 +195,37 @@ def run(args: argparse.Namespace) -> None:
         }
 
     samples = sampler.window(start, end)
+    profile = []
+    with torch.inference_mode():
+        with observe_dtypes(torch, policy) as activations:
+            audit = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], True, autocast_dtype)
+        dtype_check = metrics.action_error(audit["prediction"], trials[0]["prediction"])
+        for index in range(args.profile_chunks):
+            with profile_stages(torch, policy) as (stages, images):
+                result = infer(torch, policy, preprocess, postprocess, measured[index], trials[index]["seed"], False, autocast_dtype)
+            profile.append({
+                "episode": result["episode"], "frame": result["frame"], "stages": stages,
+                "vision_cuda_elapsed_ms": [first.elapsed_time(last) for first, last in images],
+                "drift_from_unprofiled": metrics.action_error(result["prediction"], trials[index]["prediction"]),
+            })
+    input_manifest = manifest()
+    input_manifest["dataset"]["episodes"] = list(episodes)
+    dimensions = info["features"]["action"]["names"]
+    window_ms = (end - start) / 1_000_000
     report = {
         "run_start_utc": started,
-        "assets": manifest(),
+        "assets": input_manifest,
+        "evaluation_sha256": dataset_hashes,
         "source_sha256": {path.name: sha256(path) for path in Path(__file__).parent.glob("*.py")},
         "settings": {
             "warmups": len(warmups), "iterations": len(trials), "per_episode": args.per_episode,
-            "base_seed": args.seed, "batch_size": 1, "precision": "fp32", "tf32": False,
+            "base_seed": args.seed, "batch_size": 1, "precision": args.precision, "tf32": False,
+            "cuda_autocast_dtype": str(autocast_dtype) if autocast_dtype is not None else None,
             "flow_steps": policy.config.num_steps, "chunk_size": policy.config.chunk_size,
             "power_mode": power_mode, "telemetry_interval_ms": args.telemetry_ms,
             "camera_mapping": CAMERAS, "dataset_fps": info["fps"],
             "normalization": normalization,
-            "action_joint_order": info["features"]["action"]["names"],
+            "action_joint_order": dimensions,
             "warmup_windows": [[row.episode, row.frame] for row in warmups],
         },
         "system": system,
@@ -193,13 +233,16 @@ def run(args: argparse.Namespace) -> None:
             "lerobot", "torch", "torchvision", "transformers", "numpy", "av", "pyarrow", "safetensors",
         )} | {"torch_cuda": torch.version.cuda, "torch_runtime": torch.__version__},
         "model": {"parameters": sum(counts.values()), "parameters_by_dtype": dict(counts),
-                  "checkpoint_bytes": weights.stat().st_size},
+                  "checkpoint_bytes": weights.stat().st_size, "storage_by_dtype": checkpoint_storage(weights),
+                  "sampled_activation_dtypes": activations, "dtype_probe_drift": dtype_check},
         "timing": {name: metrics.timing([row[key] for row in trials])
                    for name, key in (("policy", "policy_ms"), ("pipeline", "pipeline_ms"))},
         "memory": {"cuda": gpu_memory, "process_peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024},
         "telemetry": telemetry_summary(samples),
-        "measured_window_seconds": (end - start) / 1_000_000_000,
-        "quality": metrics.quality(trials),
+        "energy": metrics.rail_energy(samples, window_ms, len(trials)),
+        "measured_window_seconds": window_ms / 1000,
+        "quality": metrics.quality(trials, dimensions),
+        "profile": profile,
         "trials": trials,
     }
     rows = []
@@ -216,6 +259,10 @@ def main() -> None:
     parser.add_argument("--assets", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path, help="new output directory")
     parser.add_argument("--dataset-stats", type=Path, help="use separate reference episode statistics")
+    parser.add_argument("--refinement", action="store_true", help="score the separate Phase 2.5 episodes")
+    parser.add_argument("--precision", choices=("fp32", "fp16", "bf16"), default="fp32")
+    parser.add_argument("--native-only", action="store_true", help="diagnose lower-precision execution without autocast")
+    parser.add_argument("--profile-chunks", type=int, default=0, help="profile this many chunks after measurement")
     parser.add_argument("--warmups", type=int, default=4)
     parser.add_argument("--per-episode", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1729)
@@ -223,6 +270,9 @@ def main() -> None:
     args = parser.parse_args()
     if min(args.warmups, args.per_episode, args.telemetry_ms) < 1 or args.seed < 0:
         parser.error("warm-ups, windows and telemetry interval must be positive, and seed must be nonnegative")
+    episode_count = len(REFINEMENT_EPISODES if args.refinement else EPISODES)
+    if not 0 <= args.profile_chunks <= args.per_episode * episode_count:
+        parser.error("profile-chunks must be between zero and the number of measured windows")
     run(args)
 
 

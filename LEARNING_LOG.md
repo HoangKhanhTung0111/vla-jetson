@@ -47,6 +47,18 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Normalization check** — Using 2,635 separate reference frames brought full-chunk MAE to 9.05 and RMSE to 13.14. Holding state scored 8.97 and 14.45 respectively. Holding state also had lower first-action errors, so the practical conclusion is limited to the measured offline metrics.
 
+## Phase 2.5 floating-point baseline
+
+**Evaluation design** — Kept episodes 3–9 as the only source of normalization statistics. Episodes 10, 20, 30, and 40 provide a fresh comparison set outside the earlier exploratory windows. The loader verifies the episode content hashes and reconstructs the exact reference statistics offline. The audit checks recorded target alignment and reports errors by joint.
+
+**Storage and execution** — Found 474 BF16 tensors and 26 FP32 tensors in the checkpoint header. All three CUDA smoke runs produced correctly shaped, finite actions. Hooks recorded FP16 and BF16 tensors in the requested lower-precision modes and FP32 final action tensors. The dtype audit and stage profile run after the timed loop.
+
+**Energy** — Integrated the timestamped `VDD_IN` samples and divided board energy by completed chunks. The estimate includes the observed benchmark window and its host work. Both coverage and maximum sample gaps are in the raw files.
+
+**On-device verification** — Two precision sweeps produced 192 finite chunks. All 20 tests passed. The independent audit reproduced all 32 Parquet joins and confirmed the default processors passed generic fields through unchanged. The reference affine transforms matched the expected values. The first five state and action dimensions followed the legacy angle grid, and the gripper retained its native scale.
+
+**Unsupported path** — Casting the weights with autocast disabled caused a dtype mismatch at the first state projection in both lower-precision probes. CUDA autocast produced valid mixed-precision runs. The separately instrumented profile showed that vision became much faster while denoising dominated the remaining time. The [comparative report](docs/PHASE2_5_BENCHMARK_REPORT.md) records per-joint errors, paired drift, energy, and profile measurements.
+
 ## Entry template
 
 - **Date and machine**

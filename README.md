@@ -8,6 +8,8 @@ Phase 1 passed on the physical Orin NX. The repository includes the [validation 
 
 Phase 2 runs the pretrained SmolVLA policy against recorded SO-100 demonstrations on the Jetson. It measures action chunk latency, model size, resource use, and offline action agreement with the demonstrations. See the [benchmark report](docs/PHASE2_SMOLVLA_REPORT.md), [walkthrough](docs/learning/PHASE2_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-2-smolvla).
 
+Phase 2.5 uses a separate evaluation split to compare FP32, mixed FP16, and mixed BF16. It adds per-joint error, board energy estimates, runtime dtype checks, and component profiling. See the [comparative report](docs/PHASE2_5_BENCHMARK_REPORT.md), [walkthrough](docs/learning/PHASE2_5_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-25-floating-point-baseline).
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -17,6 +19,7 @@ Phase 2 runs the pretrained SmolVLA policy against recorded SO-100 demonstration
 | `vla_jetson/gpu.py` | Uses the Linux CUDA Driver API to enumerate devices and query their names. This keeps the native calls in one place and works with the integrated GPU without a Python CUDA package. |
 | `vla_jetson/smolvla_*.py` | Stage pinned assets, load aligned offline observations, and run the SmolVLA benchmark. |
 | `vla_jetson/benchmark_metrics.py`, `vla_jetson/tegrastats.py` | Calculate summaries and collect sampled Jetson telemetry outside the model implementation. |
+| `vla_jetson/smolvla_runtime.py`, `scripts/` | Inspect checkpoint and runtime dtypes, profile the policy, and audit matched evaluation runs. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |
