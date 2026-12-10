@@ -10,6 +10,8 @@ Phase 2 runs the pretrained SmolVLA policy against recorded SO-100 demonstration
 
 Phase 2.5 uses a separate evaluation split to compare FP32, mixed FP16, and mixed BF16. It adds per-joint error, board energy estimates, runtime dtype checks, and component profiling. See the [comparative report](docs/PHASE2_5_BENCHMARK_REPORT.md), [walkthrough](docs/learning/PHASE2_5_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-25-floating-point-baseline).
 
+Phase 3 studies INT8 and packed INT4 weights, component sensitivity, and an INT8 activation Q/DQ experiment. It pairs every result with the floating-point controls using identical evaluation windows and initial action noise. See the [PTQ report](docs/PHASE3_PTQ_REPORT.md), [quantization walkthrough](docs/learning/PHASE3_QUANTIZATION_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-3-post-training-quantization).
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -20,6 +22,7 @@ Phase 2.5 uses a separate evaluation split to compare FP32, mixed FP16, and mixe
 | `vla_jetson/smolvla_*.py` | Stage pinned assets, load aligned offline observations, and run the SmolVLA benchmark. |
 | `vla_jetson/benchmark_metrics.py`, `vla_jetson/tegrastats.py` | Calculate summaries and collect sampled Jetson telemetry outside the model implementation. |
 | `vla_jetson/smolvla_runtime.py`, `scripts/` | Inspect checkpoint and runtime dtypes, profile the policy, and audit matched evaluation runs. |
+| `vla_jetson/quantization.py`, `vla_jetson/smolvla_ptq.py` | Implement affine quantization, nibble packing, packed linear wrappers, and activation range collection. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |
@@ -74,7 +77,7 @@ Individual readings may be `null`, and package maps may be empty when their sour
 | Jetson Linux files and optional system commands | `dpkg-query` reads the local Debian package database once, using a tab-delimited format and keeping rows in the `installed` state. `nvcc` reports the installed compiler release when the development toolkit is available. The NVIDIA release file, device tree, and `/proc/meminfo` expose the remaining Linux metadata. |
 | `unittest`, `unittest.mock`, and `tempfile` | These standard-library modules run tests, supply controlled probe inputs, and create temporary directories for storage checks. |
 
-Phase 1 diagnostics and the unit tests use the standard library. The Phase 2 benchmark uses a separate Python environment with dependencies pinned in `requirements/jetson-phase2.lock.txt`. JetPack, CUDA, and TensorRT are inspected as part of the machine's existing environment.
+Phase 1 diagnostics and the original tests use the standard library. Benchmarks and PTQ tests use the pinned Phase 2 environment in `requirements/jetson-phase2.lock.txt`. The PTQ tests are skipped when PyTorch is absent. JetPack, CUDA, and TensorRT are inspected as part of the machine's existing environment.
 
 ## Logging and tests
 

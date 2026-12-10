@@ -5,6 +5,7 @@ from collections import Counter
 from contextlib import nullcontext
 import csv
 from datetime import datetime, timezone
+from hashlib import sha256 as hash_bytes
 from importlib import metadata
 import json
 from pathlib import Path
@@ -14,8 +15,11 @@ import subprocess
 from time import perf_counter_ns
 
 from . import benchmark_metrics as metrics
-from .smolvla_assets import CAMERAS, DATASET_REVISION, EPISODES, REFINEMENT_EPISODES, manifest, refinement_files, sha256
-from .smolvla_dataset import load_observations, verify_reference
+from .smolvla_assets import (
+    ACTIVATION_EPISODES, ACTIVATION_HASHES, CAMERAS, DATASET_REVISION, EPISODES, REFINEMENT_EPISODES,
+    hashed_episode_files, manifest, refinement_files, sha256,
+)
+from .smolvla_dataset import REFERENCE_EPISODES, load_observations, verify_reference
 from .smolvla_runtime import checkpoint_storage, observe_dtypes, profile_stages
 from .system_info import collect_report
 from .tegrastats import Sampler
@@ -61,7 +65,8 @@ def load_policy(assets: Path, dataset_stats: dict | None, dtype):
     }
 
 
-def infer(torch, policy, preprocess, postprocess, example, seed: int, record_shapes: bool, autocast_dtype):
+def infer(torch, policy, preprocess, postprocess, example, seed: int, record_shapes: bool, autocast_dtype,
+          paired_noise: bool = False):
     raw = {"observation.state": torch.tensor(example.state, dtype=torch.float32), "task": example.task}
     for key, rgb in example.frames.items():
         # The Jetson wheel's NumPy bridge targets NumPy 1.x. Pass RGB bytes via the buffer protocol.
@@ -69,6 +74,10 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
         raw[key] = pixels.permute(2, 0, 1).contiguous().float().div_(255)
     torch.manual_seed(seed)
     policy.reset()
+    noise = None
+    if paired_noise:
+        shape = (1, policy.config.chunk_size, policy.config.max_action_dim)
+        noise = policy.model.sample_noise(shape, torch.device("cuda"))
     torch.cuda.synchronize()
     start = perf_counter_ns()
     batch = preprocess(raw)
@@ -76,7 +85,7 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
     policy_start = perf_counter_ns()
     autocast = torch.autocast("cuda", dtype=autocast_dtype) if autocast_dtype is not None else nullcontext()
     with autocast:
-        chunk = policy.predict_action_chunk(batch)
+        chunk = policy.predict_action_chunk(batch, noise=noise)
     torch.cuda.synchronize()
     policy_end = perf_counter_ns()
     prediction = postprocess(chunk).detach().cpu()
@@ -90,6 +99,8 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
         "pipeline_ms": (end - start) / 1_000_000,
         "prediction": prediction[0].tolist(), "target": example.target, "state": example.state,
     }
+    if noise is not None:
+        result["noise_sha256"] = hash_bytes(bytes(noise.view(torch.uint8).flatten().cpu().tolist())).hexdigest()
     if record_shapes:
         result["shapes"] = {
             "raw": {key: list(tensor.shape) for key, tensor in raw.items() if torch.is_tensor(tensor)},
@@ -101,6 +112,31 @@ def infer(torch, policy, preprocess, postprocess, example, seed: int, record_sha
             "policy_output": str(chunk.dtype), "postprocessor_output": str(prediction.dtype),
         }
     return result
+
+
+def calibrate_activations(torch, policy, preprocessor, postprocessor, dataset, dtype):
+    from .smolvla_ptq import observe_activation_ranges
+
+    if set(ACTIVATION_EPISODES) & set((*EPISODES, *REFERENCE_EPISODES, *REFINEMENT_EPISODES)):
+        raise ValueError("Activation episodes must be separate from earlier evaluation and normalization")
+    hashes = hashed_episode_files(ACTIVATION_HASHES)
+    for name, expected in hashes.items():
+        if sha256(dataset / name) != expected:
+            raise ValueError(f"Activation calibration asset hash mismatch: {name}")
+    _, _, examples = load_observations(dataset, policy.config.chunk_size, 0, 2, ACTIVATION_EPISODES)
+    windows = []
+    with torch.inference_mode(), observe_activation_ranges(policy) as observed:
+        for index, example in enumerate(examples):
+            seed = 2718 + index
+            trial = infer(torch, policy, preprocessor, postprocessor, example, seed, False, dtype, True)
+            windows.append({key: trial[key] for key in ("episode", "frame", "seed", "noise_sha256")})
+    layers = {}
+    for name, (calls, maximum) in observed.items():
+        amax = maximum.item()
+        if not 0 <= amax < float("inf"):
+            raise RuntimeError(f"Non-finite activation range: {name}")
+        layers[name] = {"calls": calls, "amax": amax, "scale": amax / 127 if amax else 1.0}
+    return {"data_sha256": hashes, "windows": windows, "layers": layers, "method": "symmetric max-abs INT8"}
 
 
 def telemetry_summary(samples: list[dict]) -> dict:
@@ -168,6 +204,16 @@ def run(args: argparse.Namespace) -> None:
         counts[str(parameter.dtype)] += parameter.numel()
     if set(counts) != {str(dtype)}:
         raise RuntimeError(f"Unexpected parameter dtypes: {counts}")
+    preparation, activation_calibration = None, None
+    if args.quantization is not None:
+        from .smolvla_ptq import apply_ptq, read_archive
+
+        if args.quantization == "w8a8-qdq":
+            activation_calibration = calibrate_activations(torch, policy, preprocess, postprocess, dataset, dtype)
+        preparation = apply_ptq(policy, args.quantization, args.group_size,
+                                activation_calibration["layers"] if activation_calibration is not None else None)
+        if args.load_archive is not None:
+            read_archive(policy, args.load_archive, preparation, activation_calibration)
     info, warmups, measured = load_observations(
         dataset, policy.config.chunk_size, args.warmups, args.per_episode, episodes,
     )
@@ -175,7 +221,7 @@ def run(args: argparse.Namespace) -> None:
     trials = []
     with torch.inference_mode():
         for index, example in enumerate(warmups):
-            infer(torch, policy, preprocess, postprocess, example, args.seed + index, False, autocast_dtype)
+            infer(torch, policy, preprocess, postprocess, example, args.seed + index, False, autocast_dtype, args.phase3)
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
         memory_before = torch.cuda.memory_allocated()
@@ -184,7 +230,7 @@ def run(args: argparse.Namespace) -> None:
             start = perf_counter_ns()
             for index, example in enumerate(measured):
                 trials.append(infer(torch, policy, preprocess, postprocess, example,
-                                    args.seed + len(warmups) + index, index == 0, autocast_dtype))
+                                    args.seed + len(warmups) + index, index == 0, autocast_dtype, args.phase3))
                 print(f"Measured {index + 1}/{len(measured)} chunks", flush=True)
             end = perf_counter_ns()
         gpu_memory = {
@@ -198,11 +244,11 @@ def run(args: argparse.Namespace) -> None:
     profile = []
     with torch.inference_mode():
         with observe_dtypes(torch, policy) as activations:
-            audit = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], True, autocast_dtype)
+            audit = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], True, autocast_dtype, args.phase3)
         dtype_check = metrics.action_error(audit["prediction"], trials[0]["prediction"])
         for index in range(args.profile_chunks):
             with profile_stages(torch, policy) as (stages, images):
-                result = infer(torch, policy, preprocess, postprocess, measured[index], trials[index]["seed"], False, autocast_dtype)
+                result = infer(torch, policy, preprocess, postprocess, measured[index], trials[index]["seed"], False, autocast_dtype, args.phase3)
             profile.append({
                 "episode": result["episode"], "frame": result["frame"], "stages": stages,
                 "vision_cuda_elapsed_ms": [first.elapsed_time(last) for first, last in images],
@@ -212,6 +258,7 @@ def run(args: argparse.Namespace) -> None:
     input_manifest["dataset"]["episodes"] = list(episodes)
     dimensions = info["features"]["action"]["names"]
     window_ms = (end - start) / 1_000_000
+    peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
     report = {
         "run_start_utc": started,
         "assets": input_manifest,
@@ -237,7 +284,7 @@ def run(args: argparse.Namespace) -> None:
                   "sampled_activation_dtypes": activations, "dtype_probe_drift": dtype_check},
         "timing": {name: metrics.timing([row[key] for row in trials])
                    for name, key in (("policy", "policy_ms"), ("pipeline", "pipeline_ms"))},
-        "memory": {"cuda": gpu_memory, "process_peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024},
+        "memory": {"cuda": gpu_memory, "process_peak_rss_bytes": peak_rss},
         "telemetry": telemetry_summary(samples),
         "energy": metrics.rail_energy(samples, window_ms, len(trials)),
         "measured_window_seconds": window_ms / 1000,
@@ -245,6 +292,21 @@ def run(args: argparse.Namespace) -> None:
         "profile": profile,
         "trials": trials,
     }
+    if args.phase3:
+        from .smolvla_ptq import profile_materialization, write_archive
+
+        archive = write_archive(policy, args.output / "policy.pt", preparation, activation_calibration)
+        with torch.inference_mode(), profile_materialization(policy) as events:
+            probe = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], False, autocast_dtype, True)
+        records = [{"layer": name, "reason": reason, "cuda_span_ms": first.elapsed_time(last)}
+                   for name, reason, first, last in events]
+        report["phase3"] = {
+            "preparation": preparation, "activation_calibration": activation_calibration, "archive": archive,
+            "materialization": records,
+            "probe_drift": metrics.action_error(probe["prediction"], trials[0]["prediction"]),
+            "remaining_parameters_by_dtype": dict(Counter({key: sum(p.numel() for p in policy.parameters() if str(p.dtype) == key)
+                                                           for key in counts})),
+        }
     rows = []
     for row in trials:
         error = metrics.action_error(row["prediction"], row["target"])
@@ -263,6 +325,10 @@ def main() -> None:
     parser.add_argument("--precision", choices=("fp32", "fp16", "bf16"), default="fp32")
     parser.add_argument("--native-only", action="store_true", help="diagnose lower-precision execution without autocast")
     parser.add_argument("--profile-chunks", type=int, default=0, help="profile this many chunks after measurement")
+    parser.add_argument("--phase3", action="store_true", help="supply and fingerprint paired noise, and archive model state")
+    parser.add_argument("--quantization", help="Phase 3 PTQ variant")
+    parser.add_argument("--group-size", type=int, default=64)
+    parser.add_argument("--load-archive", type=Path, help="reload a verified Phase 3 packed state before measurement")
     parser.add_argument("--warmups", type=int, default=4)
     parser.add_argument("--per-episode", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1729)
@@ -273,6 +339,15 @@ def main() -> None:
     episode_count = len(REFINEMENT_EPISODES if args.refinement else EPISODES)
     if not 0 <= args.profile_chunks <= args.per_episode * episode_count:
         parser.error("profile-chunks must be between zero and the number of measured windows")
+    if args.phase3 and (not args.refinement or args.dataset_stats is None):
+        parser.error("Phase 3 uses the Phase 2.5 evaluation split and normalization receipt")
+    if args.quantization is not None:
+        from .smolvla_ptq import PLANS
+
+        if args.quantization not in PLANS or not args.phase3 or args.precision != "fp16" or args.native_only:
+            parser.error(f"Choose a PTQ plan {tuple(PLANS)} with --phase3 --precision fp16 and autocast")
+    if args.group_size < 1 or (args.load_archive is not None and args.quantization is None):
+        parser.error("Use a positive group size and supply a PTQ plan when reloading an archive")
     run(args)
 
 

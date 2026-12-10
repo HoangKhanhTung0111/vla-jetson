@@ -15,6 +15,7 @@ DATASET_REPO = "lerobot/svla_so100_pickplace"
 DATASET_REVISION = "87169e502b742f989b96c952bff7af55e248d467"
 EPISODES = (0, 1, 2)
 REFINEMENT_EPISODES = (10, 20, 30, 40)
+ACTIVATION_EPISODES = (11, 21, 31, 41)
 CAMERAS = {"top": "observation.images.camera1", "wrist": "observation.images.camera2"}
 
 # LFS SHA-256 values from the pinned dataset revision, in parquet/top/wrist order.
@@ -33,6 +34,21 @@ REFINEMENT_HASHES = {
          "3e2732f6f21033c10e340b7df0f2a2768e8f5075d2963d054c81832fd1495309"),
 }
 
+ACTIVATION_HASHES = {
+    11: ("b342ed9560611bdc0e2e477f56819dee3473bf54bc613aabf636ce45af75ea92",
+         "84b4883e7d133523f43c11c296fff21be652a59709915904c71ac82489147202",
+         "0e792d77c8f814fdec081b98731dc8ca672c685b1b5dd4b2d37fdecf1f5218f6"),
+    21: ("8ca5237a55b81e1d23aa317cc772f25568a9e5caffd03f3716dca14c5a8a0338",
+         "d0156ef55c7181038397ce903524a6bf6b51cfda68edb37e4a66c2b6fc451b74",
+         "2c8331f0140f362779c11ef0008996450d5d4fdad7f6114ce3f920c060c2fbef"),
+    31: ("f72b29253bc41fa13db7d940478edc5da91159807f6c979fc6f499b3513fda90",
+         "b68c51323332afef21924541a96fbb6baf7c1a2f1afd48a0b2ed6493b3fdcf4e",
+         "550920bb9fb90ba304211fc89abccacd47d2554de8a7463609ffb5fa44c69ebf"),
+    41: ("2305f2f6fcaccb3c830a9f0e8e1684ff603f1085b5846a29f48ed58b4aeee957",
+         "251c15e6da61ff3b8d39e792af0db33f188904f75e6c4cc080b143cd2f39f9d5",
+         "e2bdee783b1419a9c49060fd4626a223df800d031e79fc373f70f24007246bb2"),
+}
+
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -49,12 +65,16 @@ def dataset_files(episode: int) -> tuple[str, dict[str, str]]:
     }
 
 
-def refinement_files() -> dict[str, str]:
+def hashed_episode_files(hashes: dict) -> dict[str, str]:
     files = {}
-    for episode in REFINEMENT_EPISODES:
+    for episode, digests in hashes.items():
         table, videos = dataset_files(episode)
-        files.update(zip((table, *videos.values()), REFINEMENT_HASHES[episode], strict=True))
+        files.update(zip((table, *videos.values()), digests, strict=True))
     return files
+
+
+def refinement_files() -> dict[str, str]:
+    return hashed_episode_files(REFINEMENT_HASHES)
 
 
 def manifest() -> dict:
@@ -79,7 +99,7 @@ def download(url: str, path: Path, limit: int) -> None:
     temporary.replace(path)
 
 
-def prepare(root: Path, cached_weights: Path, refinement: bool = False) -> None:
+def prepare(root: Path, cached_weights: Path, refinement: bool = False, activation_calibration: bool = False) -> None:
     root = root.resolve()
     receipt = root / "assets.json"
     if receipt.exists() and json.loads(receipt.read_text(encoding="utf-8")) != manifest():
@@ -118,12 +138,14 @@ def prepare(root: Path, cached_weights: Path, refinement: bool = False) -> None:
         files.extend((table, *videos.values()))
     for name in files:
         download(f"{dataset_base}/{name}", root / "dataset" / name, limit=10_000_000)
-    if refinement:
-        for name, expected in refinement_files().items():
-            target = root / "dataset" / name
-            download(f"{dataset_base}/{name}", target, limit=10_000_000)
-            if sha256(target) != expected:
-                raise ValueError(f"Dataset file does not match pinned SHA-256: {name}")
+    extra_files = refinement_files() if refinement else {}
+    if activation_calibration:
+        extra_files.update(hashed_episode_files(ACTIVATION_HASHES))
+    for name, expected in extra_files.items():
+        target = root / "dataset" / name
+        download(f"{dataset_base}/{name}", target, limit=10_000_000)
+        if sha256(target) != expected:
+            raise ValueError(f"Dataset file does not match pinned SHA-256: {name}")
     receipt.write_text(json.dumps(manifest(), indent=2) + "\n", encoding="utf-8")
 
 
@@ -132,8 +154,9 @@ def main() -> None:
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--cached-weights", type=Path, required=True)
     parser.add_argument("--refinement", action="store_true", help="stage the Phase 2.5 evaluation episodes")
+    parser.add_argument("--activation-calibration", action="store_true", help="stage separate Phase 3 calibration episodes")
     args = parser.parse_args()
-    prepare(args.assets, args.cached_weights, args.refinement)
+    prepare(args.assets, args.cached_weights, args.refinement, args.activation_calibration)
 
 
 if __name__ == "__main__":

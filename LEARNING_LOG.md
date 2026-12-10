@@ -59,6 +59,20 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Unsupported path** — Casting the weights with autocast disabled caused a dtype mismatch at the first state projection in both lower-precision probes. CUDA autocast produced valid mixed-precision runs. The separately instrumented profile showed that vision became much faster while denoising dominated the remaining time. The [comparative report](docs/PHASE2_5_BENCHMARK_REPORT.md) records per-joint errors, paired drift, energy, and profile measurements.
 
+## Phase 3 post-training quantization
+
+**Numerical representation** — Implemented symmetric and affine code ranges, scales, zero points, per-tensor and per-channel layouts, and 64-value weight groups. The signed INT4 layout uses low nibble first. Tests compare affine rounding with PyTorch and check packed model archive reloads.
+
+**Paired comparison** — The Phase 2.5 FP16 predictions replayed exactly with explicit FP32 noise. All quantization conditions use the same observations and noise digests. The W8A8 range collector uses separate episodes 11, 21, 31, and 41 and leaves unobserved layers unchanged.
+
+**Storage cost** — The full packed W4A16 archive used 394,155,219 bytes, and its fake-quantized counterpart used 900,373,085 bytes. They gave identical predictions. The packed form spent extra time reconstructing weights for both normal linear calls and LeRobot's `.weight` reads, then executed floating-point GEMM.
+
+**Sensitivity** — Full packed INT8 drifted 0.18 MAE from FP16, while full INT4 drifted 3.02. INT4 projections alone moved the prediction by 1.16 MAE despite covering 0.36% of model parameters. Reconstructing the expert caused the largest latency rise among the component runs. Activation Q/DQ observed all 302 eligible linears and produced 2.90 MAE of drift with the separate eight-window calibration.
+
+**Backend evidence** — QNNPACK ran on ARM CPU. CUDA `_int_mm` matched CPU integer results for M=32 and rejected M=16. The ATen INT4 known-answer case ran with BF16 activations. TensorRT 10.3 executed both tiny Q/DQ graphs, choosing a native INT8 GEMM in one and INT4 storage followed by conversion and FP16 GEMM in the other. These probes apply to their isolated inputs and graph shapes.
+
+**Verification** — All 27 tests passed on the Jetson and locally. Ten measured conditions completed against the same 32 inputs, and the packed INT4 archive reproduced its original four smoke predictions on reload. Copied and checked 72 evidence files locally, including archive size and hash receipts. [Phase 3 report](docs/PHASE3_PTQ_REPORT.md)
+
 ## Entry template
 
 - **Date and machine**
