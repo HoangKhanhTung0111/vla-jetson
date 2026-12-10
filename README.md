@@ -12,6 +12,8 @@ Phase 2.5 uses a separate evaluation split to compare FP32, mixed FP16, and mixe
 
 Phase 3 studies INT8 and packed INT4 weights, component sensitivity, and an INT8 activation Q/DQ experiment. It pairs every result with the floating-point controls using identical evaluation windows and initial action noise. See the [PTQ report](docs/PHASE3_PTQ_REPORT.md), [quantization walkthrough](docs/learning/PHASE3_QUANTIZATION_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-3-post-training-quantization).
 
+Phase 3.5 traces the packed-weight latency regression on the Orin NX, tests native INT4 and INT8 kernels on observed model shapes, and benchmarks six matched policy configurations plus a TensorRT gate pilot. Restoring the W8 archive once at startup reduced its mean latency from 1,231 ms to 825 ms, close to the 818 ms FP16 control, while keeping the smaller file on disk. See the [hardware report](docs/PHASE3_5_HARDWARE_REPORT.md), [walkthrough](docs/learning/PHASE3_5_WALKTHROUGH.md), and [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-35-hardware-aware-inference).
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -23,6 +25,7 @@ Phase 3 studies INT8 and packed INT4 weights, component sensitivity, and an INT8
 | `vla_jetson/benchmark_metrics.py`, `vla_jetson/tegrastats.py` | Calculate summaries and collect sampled Jetson telemetry outside the model implementation. |
 | `vla_jetson/smolvla_runtime.py`, `scripts/` | Inspect checkpoint and runtime dtypes, profile the policy, and audit matched evaluation runs. |
 | `vla_jetson/quantization.py`, `vla_jetson/smolvla_ptq.py` | Implement affine quantization, nibble packing, packed linear wrappers, and activation range collection. |
+| `vla_jetson/native_ptq.py` | Adapts packed weights to verified CUDA operators and restores the original packed archive once for the dense FP16 path. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |

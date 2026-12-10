@@ -175,6 +175,8 @@ def run(args: argparse.Namespace) -> None:
     if sha256(weights) != manifest()["model"]["weights_sha256"]:
         raise ValueError("Checkpoint bytes do not match the pinned model")
     episodes = REFINEMENT_EPISODES if args.refinement else EPISODES
+    input_manifest = manifest()
+    input_manifest["dataset"]["episodes"] = list(episodes)
     dataset = args.assets / "dataset"
     dataset_hashes = refinement_files() if args.refinement else {}
     for name, expected in dataset_hashes.items():
@@ -204,7 +206,7 @@ def run(args: argparse.Namespace) -> None:
         counts[str(parameter.dtype)] += parameter.numel()
     if set(counts) != {str(dtype)}:
         raise RuntimeError(f"Unexpected parameter dtypes: {counts}")
-    preparation, activation_calibration = None, None
+    preparation, activation_calibration, native = None, None, None
     if args.quantization is not None:
         from .smolvla_ptq import apply_ptq, read_archive
 
@@ -214,6 +216,30 @@ def run(args: argparse.Namespace) -> None:
                                 activation_calibration["layers"] if activation_calibration is not None else None)
         if args.load_archive is not None:
             read_archive(policy, args.load_archive, preparation, activation_calibration)
+    if args.native_plan is not None:
+        from .native_ptq import NATIVE_PLANS, apply_native
+
+        calibration_layers = None
+        if 8 in NATIVE_PLANS[args.native_plan].values():
+            prior = json.loads(args.native_calibration.read_text(encoding="utf-8"))
+            activation_calibration = prior["phase3"]["activation_calibration"]
+            if (prior["assets"] != input_manifest
+                    or prior["settings"]["normalization"] != normalization
+                    or activation_calibration["data_sha256"] != hashed_episode_files(ACTIVATION_HASHES)
+                    or {window["episode"] for window in activation_calibration["windows"]} != set(ACTIVATION_EPISODES)):
+                raise ValueError("INT8 calibration must match the validated Phase 3 model, split and normalization")
+            calibration_layers = activation_calibration["layers"]
+        native = apply_native(policy, args.native_plan, calibration_layers)
+        if calibration_layers is not None:
+            native["calibration_receipt_sha256"] = sha256(args.native_calibration)
+    if args.stage_packed:
+        from .native_ptq import stage_dense_weights
+
+        torch.cuda.synchronize()
+        staging_start = perf_counter_ns()
+        native = stage_dense_weights(policy)
+        torch.cuda.synchronize()
+        native["staging_ms"] = (perf_counter_ns() - staging_start) / 1_000_000
     info, warmups, measured = load_observations(
         dataset, policy.config.chunk_size, args.warmups, args.per_episode, episodes,
     )
@@ -244,7 +270,18 @@ def run(args: argparse.Namespace) -> None:
     profile = []
     with torch.inference_mode():
         with observe_dtypes(torch, policy) as activations:
-            audit = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], True, autocast_dtype, args.phase3)
+            if args.cuda_trace_after_timing:
+                torch.cuda.synchronize()
+                torch.cuda.profiler.start()
+            try:
+                scope = torch.cuda.nvtx.range("phase35_native_policy_chunk") if args.cuda_trace_after_timing else nullcontext()
+                with scope:
+                    audit = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], True,
+                                  autocast_dtype, args.phase3)
+            finally:
+                if args.cuda_trace_after_timing:
+                    torch.cuda.synchronize()
+                    torch.cuda.profiler.stop()
         dtype_check = metrics.action_error(audit["prediction"], trials[0]["prediction"])
         for index in range(args.profile_chunks):
             with profile_stages(torch, policy) as (stages, images):
@@ -254,8 +291,6 @@ def run(args: argparse.Namespace) -> None:
                 "vision_cuda_elapsed_ms": [first.elapsed_time(last) for first, last in images],
                 "drift_from_unprofiled": metrics.action_error(result["prediction"], trials[index]["prediction"]),
             })
-    input_manifest = manifest()
-    input_manifest["dataset"]["episodes"] = list(episodes)
     dimensions = info["features"]["action"]["names"]
     window_ms = (end - start) / 1_000_000
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
@@ -295,7 +330,12 @@ def run(args: argparse.Namespace) -> None:
     if args.phase3:
         from .smolvla_ptq import profile_materialization, write_archive
 
-        archive = write_archive(policy, args.output / "policy.pt", preparation, activation_calibration)
+        if args.stage_packed:
+            archive = {"filename": args.load_archive.name, "bytes": args.load_archive.stat().st_size,
+                       "sha256": sha256(args.load_archive)}
+        else:
+            archive = write_archive(policy, args.output / "policy.pt", native if native is not None else preparation,
+                                    activation_calibration)
         with torch.inference_mode(), profile_materialization(policy) as events:
             probe = infer(torch, policy, preprocess, postprocess, measured[0], trials[0]["seed"], False, autocast_dtype, True)
         records = [{"layer": name, "reason": reason, "cuda_span_ms": first.elapsed_time(last)}
@@ -307,6 +347,8 @@ def run(args: argparse.Namespace) -> None:
             "remaining_parameters_by_dtype": dict(Counter({key: sum(p.numel() for p in policy.parameters() if str(p.dtype) == key)
                                                            for key in counts})),
         }
+    if native is not None:
+        report["phase35"] = native
     rows = []
     for row in trials:
         error = metrics.action_error(row["prediction"], row["target"])
@@ -329,6 +371,10 @@ def main() -> None:
     parser.add_argument("--quantization", help="Phase 3 PTQ variant")
     parser.add_argument("--group-size", type=int, default=64)
     parser.add_argument("--load-archive", type=Path, help="reload a verified Phase 3 packed state before measurement")
+    parser.add_argument("--native-plan", help="Phase 3.5 inference-only CUDA kernel plan")
+    parser.add_argument("--native-calibration", type=Path, help="validated Phase 3 W8A8 report for native INT8 scales")
+    parser.add_argument("--cuda-trace-after-timing", action="store_true", help="capture only the post-timing dtype audit")
+    parser.add_argument("--stage-packed", action="store_true", help="restore a packed W8A16 or W4A16 archive to resident FP16")
     parser.add_argument("--warmups", type=int, default=4)
     parser.add_argument("--per-episode", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1729)
@@ -348,6 +394,16 @@ def main() -> None:
             parser.error(f"Choose a PTQ plan {tuple(PLANS)} with --phase3 --precision fp16 and autocast")
     if args.group_size < 1 or (args.load_archive is not None and args.quantization is None):
         parser.error("Use a positive group size and supply a PTQ plan when reloading an archive")
+    if args.native_plan is not None:
+        from .native_ptq import NATIVE_PLANS
+
+        if (args.native_plan not in NATIVE_PLANS or args.quantization is not None or not args.phase3
+                or args.precision != "fp16" or args.native_only):
+            parser.error(f"Choose a native plan {tuple(NATIVE_PLANS)} with --phase3 --precision fp16 and autocast")
+        if 8 in NATIVE_PLANS[args.native_plan].values() and args.native_calibration is None:
+            parser.error("The native INT8 path requires a Phase 3 W8A8 calibration receipt")
+    if args.stage_packed and (args.load_archive is None or args.quantization not in ("w8a16", "w4a16")):
+        parser.error("Startup staging requires a verified W8A16 or W4A16 archive")
     run(args)
 
 

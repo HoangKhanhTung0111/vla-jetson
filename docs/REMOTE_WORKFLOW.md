@@ -186,3 +186,66 @@ python3 -s -m scripts.compare_phase3 --runs artifacts/phase3 --historical artifa
 ```
 
 The comparison checks model and dataset revisions, versions, all window and noise identities, the FP16 replay, packed reload, and measured versus instrumented output equality. The reconstruction audit opens the archived tensors and calculates weight error by layer and component. Retrieve JSON, CSV, and logs with SCP. The model archives remain under the corresponding ignored run directories on the Jetson. [Phase 3 walkthrough](learning/PHASE3_QUANTIZATION_WALKTHROUGH.md)
+
+## Phase 3.5 hardware-aware inference
+
+Reuse the Phase 2 environment, the existing evaluation assets, and Phase 3 archives and calibration receipt. Run one workload at a time on the board. The next block captures one warmed chunk through CUDA's profiler API and attributes the GPU kernels to the corresponding CPU-side NVTX launches. `--sample=none` and `--cpuctxsw=none` keep the trace focused on CUDA without requiring system-wide CPU sampling.
+
+```bash
+mkdir -p artifacts/phase35
+export HF_HUB_OFFLINE=1
+for v in fp16 w8a16 w4a16; do
+    nsys profile --sample=none --cpuctxsw=none --trace=cuda,nvtx --cuda-memory-usage=true \
+        --capture-range=cudaProfilerApi --capture-range-end=stop -o "artifacts/phase35/$v" \
+        .venv-phase2/bin/python -s -m scripts.trace_phase35 --variant "$v" \
+        --archive "artifacts/phase3/$v/policy.pt" --assets artifacts/phase2/assets \
+        --statistics artifacts/phase2/reference-stats.json --output "artifacts/phase35/$v-events.json" || break
+    nsys export --type=sqlite --output "artifacts/phase35/$v.sqlite" "artifacts/phase35/$v.nsys-rep"
+    python3 -s -m scripts.summarize_phase35_trace --trace "artifacts/phase35/$v.sqlite" \
+        --output "artifacts/phase35/$v-kernels.json"
+done
+.venv-phase2/bin/python -s -m scripts.micro_phase35 --trace artifacts/phase35/fp16-events.json \
+    --output artifacts/phase35/micro.json
+python3 -s -m scripts.trt_phase35 --micro artifacts/phase35/micro.json --output artifacts/phase35/trt
+```
+
+The optional `scripts.micro_phase35 --counter` argument runs a single operation shape for Nsight Compute. Counter collection depends on the host's profiling privileges. The CUDA-event benchmark and Nsight Systems kernel trace work independently of those counters.
+
+Run the uninstrumented matched policy suite into new output folders. Native plans keep packed CUDA weights. `--stage-packed` verifies an existing archive and restores dense FP16 weights once before the measured loop. The staged run reports the source archive's size and hash, and the CUDA measurements describe the restored runtime.
+
+```bash
+common=(--assets artifacts/phase2/assets --refinement --dataset-stats artifacts/phase2/reference-stats.json
+        --phase3 --precision fp16 --seed 1729 --telemetry-ms 100 --warmups 4 --per-episode 8)
+run_case() {
+    local label="$1" status=0
+    shift
+    .venv-phase2/bin/python -s -m vla_jetson.smolvla_benchmark "${common[@]}" \
+        --output "artifacts/phase35/$label" "$@" >"artifacts/phase35/$label.log" 2>&1 || status="$?"
+    printf '%s\n' "$status" > "artifacts/phase35/$label.exit"
+}
+run_case fp16-control
+run_case expert-int4 --native-plan expert-int4
+run_case language-int8 --native-plan language-int8 --native-calibration artifacts/phase3/w8a8-qdq/benchmark.json
+run_case mixed-native --native-plan mixed-native --native-calibration artifacts/phase3/w8a8-qdq/benchmark.json
+run_case stage-w8 --quantization w8a16 --stage-packed --load-archive artifacts/phase3/w8a16/policy.pt
+run_case stage-w4 --quantization w4a16 --stage-packed --load-archive artifacts/phase3/w4a16/policy.pt
+python3 -s -m scripts.compare_phase35 --runs artifacts/phase35 --historical artifacts/phase3
+.venv-phase2/bin/python -s -m unittest discover -s tests -v
+```
+
+To verify full-policy native dispatch, repeat a short mixed-native run under the same `nsys profile` capture options as above. Run the benchmark with `--warmups 1 --per-episode 1 --cuda-trace-after-timing` and a fresh output directory. The flag scopes Nsight capture to the post-timing dtype audit, so the kernel names are evidence from a separate trace. Use SCP to retrieve the benchmark JSON and CSVs, trace reports, and native dispatch and TensorRT layer-inspection logs from `artifacts/phase35/`. [Hardware walkthrough](learning/PHASE3_5_WALKTHROUGH.md)
+
+Run the optional TensorRT gate pilot from the same shell after defining `common`. This command builds fixed-shape engines using the installed TensorRT Python bindings. It keeps the pinned Torch and NumPy imports and uses TensorRT only for the expert gate projections. Keep the output folder and trace basename fresh.
+
+```bash
+nsys profile --sample=none --cpuctxsw=none --trace=cuda,nvtx --cuda-memory-usage=true \
+    --capture-range=cudaProfilerApi --capture-range-end=stop -o artifacts/phase35/trt-dispatch \
+    .venv-phase2/bin/python -s -m scripts.bench_trt_expert "${common[@]}" \
+    --native-plan expert-int8 --native-calibration artifacts/phase3/w8a8-qdq/benchmark.json \
+    --cuda-trace-after-timing --output artifacts/phase35/trt-gate-pilot
+nsys export --type=sqlite --output artifacts/phase35/trt-dispatch.sqlite artifacts/phase35/trt-dispatch.nsys-rep
+python3 -s -m scripts.summarize_phase35_trace --trace artifacts/phase35/trt-dispatch.sqlite \
+    --output artifacts/phase35/trt-dispatch-kernels.json
+```
+
+The pilot's `benchmark.json` records its engine layer inspection, archive receipt and measured actions. Check its ordered episode indices, frame indices, target actions and initial-noise digests against `fp16-control/benchmark.json` before calculating paired drift. Use `action_error` from `vla_jetson.benchmark_metrics` on the two ordered prediction arrays.

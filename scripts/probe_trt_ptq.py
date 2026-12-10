@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 
-def build(bits: int, target: Path) -> dict:
+def build(bits: int, target: Path, *, shape=(32, 128, 64), optimization: int = 1) -> dict:
     import numpy as np
     import tensorrt as trt
 
@@ -17,15 +17,18 @@ def build(bits: int, target: Path) -> dict:
     config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 64 * (1 << 20))
     config.profiling_verbosity = trt.ProfilingVerbosity.DETAILED
-    config.builder_optimization_level = 1
+    config.builder_optimization_level = optimization
 
-    real_type = trt.float16 if bits == 4 else trt.float32
-    numpy_type = np.float16 if bits == 4 else np.float32
-    data = network.add_input("x", real_type, (32, 128))
-    constant = np.random.default_rng(2).normal(0, 0.1, (64, 128)).astype(numpy_type)
+    m, k, n = shape
+    padded_k = ((k + 63) // 64) * 64 if bits == 4 else k
+    real_type = trt.float16 if bits in (4, 16) else trt.float32
+    numpy_type = np.float16 if bits in (4, 16) else np.float32
+    data = network.add_input("x", real_type, (m, padded_k))
+    constant = np.random.default_rng(2).normal(0, 0.1, (n, padded_k)).astype(numpy_type)
+    constant[:, k:] = 0
     weight = network.add_constant(constant.shape, constant).get_output(0)
     if bits == 4:
-        scale_shape = (64, 2)
+        scale_shape = (n, padded_k // 64)
         scale_value = 0.05
         integer = trt.int4
     else:
@@ -42,7 +45,8 @@ def build(bits: int, target: Path) -> dict:
             restored.axis = 1
         return restored.get_output(0)
 
-    weight = qdq(weight)
+    if bits in (4, 8):
+        weight = qdq(weight)
     if bits == 8:
         data = qdq(data)
     gemm = network.add_matrix_multiply(data, trt.MatrixOperation.NONE, weight, trt.MatrixOperation.TRANSPOSE)
@@ -60,7 +64,7 @@ def build(bits: int, target: Path) -> dict:
                                  "--iterations=20", f"--exportLayerInfo={target / f'trt-int{bits}-layers.json'}"],
                                 stdout=log, stderr=subprocess.STDOUT, timeout=120, check=False)
     return {"built": True, "version": trt.__version__, "engine_bytes": engine_path.stat().st_size,
-            "trtexec_exit": result.returncode}
+            "trtexec_exit": result.returncode, "engine_mkn": [m, padded_k, n]}
 
 
 def main() -> None:

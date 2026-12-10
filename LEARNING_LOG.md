@@ -73,6 +73,18 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Verification** — All 27 tests passed on the Jetson and locally. Ten measured conditions completed against the same 32 inputs, and the packed INT4 archive reproduced its original four smoke predictions on reload. Copied and checked 72 evidence files locally, including archive size and hash receipts. [Phase 3 report](docs/PHASE3_PTQ_REPORT.md)
 
+## Phase 3.5 hardware-aware quantized inference
+
+**Regression** — A warmed packed W4A16 policy chunk launched 17,379 reconstruction kernels and wrote at least 3.23 GB of logical dense weight data. The GEMMs still ran in FP16. Some of the reconstruction came from LeRobot reading the dtype of a weight. Nsight Systems captured CUDA and NVTX activity, while Nsight Compute reported insufficient privileges and returned empty counter files. The measured tensor sizes do not establish DRAM bandwidth.
+
+**Kernel choice** — Shapes extracted from the policy explained why the same format behaves differently in the camera encoder and the 50-token denoising expert. The installed TensorRT 10.3 fused INT4 and used native INT8 on specific observed shapes. A full-policy CUDA trace also confirmed fused INT4 and INT8 dispatch in the integrated ATen paths. Isolated kernel gains did not carry over to end-to-end speed against FP16.
+
+**TensorRT pilot** — Replacing 16 expert gate projections dispatched 160 native INT8 GEMMs per chunk. The pilot ran at 889 ms and drifted 0.038 MAE from FP16. Its Torch peak missed TensorRT-owned memory, so the board RAM and Torch allocator figures are reported separately.
+
+**Trade-off** — Restoring the 573 MB W8 archive at startup cut mean latency from 1,231 ms to 825 ms and exactly reproduced the original packed predictions. Dense FP16 measured 818 ms. The language-only native W8A8 plan reached 873 ms with 17% less peak live CUDA allocation than FP16. Peak allocator reservation increased in that run.
+
+**Evaluation** — The same 32 windows and initial-noise hashes pair every result. SO-100 demonstration error and drift from FP16 answer different questions. The LIBERO checkpoint declares different state and action dimensions, and closed-loop evaluation would need a separate simulator and transport check. [Hardware report](docs/PHASE3_5_HARDWARE_REPORT.md), [walkthrough](docs/learning/PHASE3_5_WALKTHROUGH.md)
+
 ## Entry template
 
 - **Date and machine**
