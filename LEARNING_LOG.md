@@ -133,6 +133,12 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Closed-loop effects** — TensorRT FP16 and PyTorch FP16 each solved two of the three fixed episodes, with aggregate throughput of 6.17 versus 2.15 steps/s. Expert-only CUDA Graph capture preserved the TensorRT step counts and increased throughput to 6.97 steps/s. Selective INT8 and five denoising steps both solved the seed-44 case in this small pilot. The 80-step horizon test reduced requests from 80 to 8 when the horizon increased from one to ten. [Technical report](docs/PHASE6_TENSORRT_REPORT.md), [walkthrough](docs/learning/PHASE6_TENSORRT_WALKTHROUGH.md)
 
+## Phase 6.5 multi-objective optimization
+
+**Measurement split** — The timing and memory passes now run independently. CUDA allocation lifetimes can account for TensorRT buffers while sampled board RAM includes the shared CPU and GPU footprint. Keeping the two values separate avoids counting GPU-backed pages twice. The full matrix keeps the Phase 6 quality limits and uses four new held-out LIBERO cases for finalists.
+
+**Validation status** — Jetson SSH timed out during this phase. The reference plots replay the previously measured Phase 6 artifacts. Combined runtime results, allocation peaks, W4A16 and the new task outcomes remain pending on the board. [Phase 6.5 report](docs/PHASE6_5_PARETO_REPORT.md)
+
 ## Entry template
 
 - **Date and machine**

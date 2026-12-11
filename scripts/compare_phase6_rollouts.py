@@ -51,6 +51,7 @@ def inspect(folder):
                                          "actions_per_chunk", "success", "steps", "stop_reason", "simulated_seconds")} | {
         "runtime": result["backend"].get("runtime", "torch"),
         "denoising_steps": result["backend"]["denoising_steps"],
+        "power_mode": result["backend"].get("power_mode"),
         "predictions": len(predictions), "inference": timing([row["inference_ms"] for row in predictions]),
         "service_seconds": telemetry["duration_ms"] / 1000,
         "step_hz_on_jetson_clock": 1000 * len(rows) / telemetry["duration_ms"],

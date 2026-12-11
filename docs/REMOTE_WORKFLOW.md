@@ -520,3 +520,39 @@ Pass `--case` to `scripts.compare_phase6_rollouts` followed by all the directori
 To reproduce the independent five-step episodes, start the FP16 service with `--denoising-steps 5` and pass the same flag to `scripts.evaluate_phase6`. Use a fresh output directory. The evaluator checks that the reported schedule matches before sending the first observation.
 
 To reproduce expert-only CUDA Graph episodes, start the FP16 service with `--cuda-graph-expert` and keep the ten-step schedule. Pass `--runtime trt-fp16-graph-expert` to `scripts.evaluate_phase6` with a fresh output directory.
+
+## Phase 6.5 LIBERO Pareto analysis
+
+Sync the source using the existing Jetson workflow. Reuse the checkpoint, verified TensorRT plans and hashed observations from Phase 6. From the Jetson project root, run the two passes back to back while the inference service is stopped. The command checks power mode 0 before each process and writes a receipt with the launch order, storage sizes and errors. Timing launches three fresh processes per configuration. Memory launches two separately traced processes per configuration, with the same inputs and warm-ups. The bounded W4A16 probe uses TensorRT and `trtexec` already installed on the board.
+
+```bash
+p=.venv-phase2/bin/python
+root=artifacts/phase65
+export HF_HUB_OFFLINE=1
+"$p" -s -m scripts.benchmark_phase65 --output "$root" --pass timing
+"$p" -s -m scripts.benchmark_phase65 --output "$root" --pass memory
+"$p" -s -m scripts.probe_phase65_w4 --output "$root/w4-probe"
+"$p" -s -m scripts.analyze_phase65 --matrix "$root" --output "$root/offline.json"
+```
+
+Read `evaluation_required` in `offline.json`. For each named configuration, start the Phase 6 service with the matching engine manifest, denoising steps and graph flag. Its runtime name is the manifest runtime with `-graph-expert` appended when graph replay is enabled. Use eager PyTorch for the `torch` control. If `torch-static` qualifies, serve it with `--static-flow`. The static variant uses runtime name `torch-static`. Fetch the timing, memory and probe directories to the local project before analysis.
+
+```bash
+# Example on Jetson for selective W8A8, CUDA Graph and five updates.
+HF_HUB_OFFLINE=1 .venv-phase2/bin/python -s -m vla_jetson.libero_service \
+    --assets artifacts/phase5/assets --port 8746 --engines artifacts/phase6/trt-selective/engines.json \
+    --cuda-graph-expert --denoising-steps 5
+```
+
+```bash
+# In the Phase 5 WSL simulator environment, with the existing OpenSSH destination.
+p="$HOME/.venvs/vla-phase5/bin/python"
+root=artifacts/phase65
+"$p" -s -m scripts.evaluate_phase6 --ssh-target "$JETSON_TARGET" --port 8746 \
+    --runtime trt-selective-graph-expert --denoising-steps 5 --additional \
+    --output "$root/closed/selective-graph-five"
+"$p" -s -m scripts.analyze_phase65 --matrix "$root" --closed "$root/closed" --output "$root/final.json"
+"$p" -s -m scripts.plot_phase65 --input "$root/final.json" --output "$root/pareto.svg"
+```
+
+For the historical reference, substitute `--reference artifacts/phase6` for `--matrix` and omit `--closed`. Generate the SVG with the existing WSL Matplotlib environment. [Phase 6.5 report](PHASE6_5_PARETO_REPORT.md), [walkthrough](learning/PHASE6_5_PARETO_WALKTHROUGH.md)

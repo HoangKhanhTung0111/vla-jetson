@@ -26,6 +26,24 @@ The Jetson policy placed the alphabet soup in the basket after 158 simulator ste
 
 Phase 6 exports the LIBERO policy as vision, language-prefix and action-expert TensorRT engines on the Orin NX. TensorRT FP16 reduced matched model latency from 1,493 to 226 ms per chunk. Expert-only CUDA Graph capture raised closed-loop throughput to 6.97 simulator steps/s versus 2.15 for PyTorch FP16 at the same action horizon. The report also verifies selective and maximum-coverage native W8A8 and records their different action-drift outcomes. [Report](docs/PHASE6_TENSORRT_REPORT.md), [walkthrough](docs/learning/PHASE6_TENSORRT_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-6-tensorrt-libero)
 
+## LIBERO deployment trade-offs
+
+The Phase 6.5 figures currently show the preserved physical **Phase 6 reference**. Repeated combined runs, separate CUDA allocation measurements and the additional matched episodes await Jetson access. Storage includes the checkpoint kept by the TensorRT prototype. Board RAM includes the CPU and GPU's shared memory.
+
+| Phase 6 configuration | Model ms/chunk | Peak board RAM | Deployment storage | Board J/chunk | Chunk MAE | Pilot success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PyTorch FP16 | 1,492.88 | 5,224 MiB | 1.22 GB | 17.49 | 0.00000 | 2/3 |
+| PyTorch static FP16 | 1,476.49 | 5,081 MiB | 1.22 GB | 17.48 | 0.00016 | — |
+| TensorRT FP16 | 226.17 | 6,187 MiB | 2.23 GB | 4.22 | 0.00066 | 2/3 |
+| Selective W8A8 | 221.18 | 6,045 MiB | 2.19 GB | 4.12 | 0.00139 | 3/3 |
+| Maximum W8A8 | 188.83 | 5,877 MiB | 1.79 GB | 3.24 | 0.08054 | Drift gate failed |
+| FP16 + expert CUDA Graph | 181.43 | 6,648 MiB | 2.23 GB | 3.64 | 0.00066 | 2/3 |
+| FP16 + five updates | 171.51 | 6,258 MiB | 2.23 GB | 3.30 | 0.00633 | 3/3 |
+
+![Phase 6 reference Pareto plots for latency, memory, action drift, success and energy](docs/media/phase65-phase6-reference.svg)
+
+The historical starting choices are **FP16 with five updates** for speed, **PyTorch FP16** for memory and **selective W8A8** for balance. These choices reflect the three seeded Phase 6 cases and the observed board footprint. [Pareto report](docs/PHASE6_5_PARETO_REPORT.md), [walkthrough](docs/learning/PHASE6_5_PARETO_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-65-libero-pareto-analysis)
+
 ## Repository layout
 
 | Path | Responsibility and rationale |

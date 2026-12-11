@@ -74,7 +74,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8745)
-    parser.add_argument("--engines", type=Path, help="Phase 6 TensorRT engine manifest")
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--engines", type=Path, help="Phase 6 TensorRT engine manifest")
+    runtime.add_argument("--static-flow", action="store_true", help="Use the fixed PyTorch flow without engines")
     parser.add_argument("--denoising-steps", type=int, default=10)
     parser.add_argument("--cuda-graph-expert", action="store_true")
     args = parser.parse_args()
@@ -85,6 +87,11 @@ def main():
         from .libero_trt import install
 
         install(backend, args.engines, graph_expert=args.cuda_graph_expert)
+    elif args.static_flow:
+        from .libero_trt import Flow
+
+        backend.policy.model.sample_actions = Flow(backend.policy)
+        backend.metadata["runtime"] = "torch-static"
     with PolicyServer(args.port, backend) as service:
         print(f"Ready on loopback port {service.server_port}", flush=True)
         service.serve_forever()

@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 
-def build(bits: int, target: Path, *, shape=(32, 128, 64), optimization: int = 1) -> dict:
+def build(bits: int, target: Path, *, shape=(32, 128, 64), optimization: int = 1, active_k=None) -> dict:
     import numpy as np
     import tensorrt as trt
 
@@ -20,12 +20,15 @@ def build(bits: int, target: Path, *, shape=(32, 128, 64), optimization: int = 1
     config.builder_optimization_level = optimization
 
     m, k, n = shape
+    if active_k is not None and not 0 < active_k <= k:
+        raise ValueError("Active K must fit the requested GEMM shape")
     padded_k = ((k + 63) // 64) * 64 if bits == 4 else k
     real_type = trt.float16 if bits in (4, 16) else trt.float32
     numpy_type = np.float16 if bits in (4, 16) else np.float32
     data = network.add_input("x", real_type, (m, padded_k))
     constant = np.random.default_rng(2).normal(0, 0.1, (n, padded_k)).astype(numpy_type)
-    constant[:, k:] = 0
+    retained_columns = k if active_k is None else active_k
+    constant[:, retained_columns:] = 0
     weight = network.add_constant(constant.shape, constant).get_output(0)
     if bits == 4:
         scale_shape = (n, padded_k // 64)

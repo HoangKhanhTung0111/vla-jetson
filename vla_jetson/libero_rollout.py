@@ -188,6 +188,7 @@ def main():
     parser.add_argument("--capture-every", type=int, default=0, help="Save an observation every N steps")
     parser.add_argument("--expect-runtime", default="torch")
     parser.add_argument("--expect-denoising-steps", type=int)
+    parser.add_argument("--expect-power-mode", type=int)
     parser.add_argument("--port", type=int, default=8745)
     parser.add_argument("--ssh-target", help="OpenSSH target for a direct -W tunnel to the Jetson loopback service")
     parser.add_argument("--ssh-executable", default="ssh")
@@ -223,6 +224,8 @@ def main():
             raise ValueError("Backend is serving a different policy contract")
         if args.expect_denoising_steps is not None and identity["denoising_steps"] != args.expect_denoising_steps:
             raise ValueError("Backend is serving a different denoising schedule")
+        if args.expect_power_mode is not None and identity.get("power_mode", "").rstrip().split("\n")[-1] != str(args.expect_power_mode):
+            raise ValueError("Backend does not report the expected Jetson power mode")
         env, contract = make_env(args.suite, args.task_id, args.init_state)
         cleanup.callback(env.close)
         if contract["robot"] not in ("MountedPanda", "OnTheGroundPanda"):
