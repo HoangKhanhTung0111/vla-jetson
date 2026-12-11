@@ -438,3 +438,85 @@ ffmpeg -nostdin -filter_complex_threads 1 -i artifacts/phase5/jetson-object-seed
     -filter_complex 'fps=8,scale=384:-1:flags=lanczos,split[pictures][colors];[colors]palettegen=stats_mode=diff[palette];[pictures][palette]paletteuse=dither=bayer:bayer_scale=3' \
     -loop 0 docs/media/phase5-libero-jetson.gif
 ```
+
+## Phase 6 TensorRT LIBERO
+
+Keep the two Phase 5 machines, checkpoint and environments. From the WSL project root, record the short calibration and validation rollouts. Each split uses its own tasks and initialization states. The manifests carry the observation hashes. Copy `inputs.json` and the files under each run's `observations/` directory to the same relative paths on Jetson. The videos and JSONL traces can stay on the PC.
+
+```bash
+export HF_HUB_OFFLINE=1 MUJOCO_GL=glfw
+export LIBERO_CONFIG_PATH="$HOME/.venvs/vla-phase5/libero-config"
+"$HOME/.venvs/vla-phase5/bin/python" -s -m scripts.capture_phase6_inputs --output artifacts/phase6/inputs
+```
+
+On the Jetson, install the pinned ONNX wheel into an artifact-local directory. The existing virtual environment supplies NumPy and protobuf. TensorRT is already present in JetPack. Export the fixed-shape graphs using the first calibration observation as the trace example. Build and benchmark all FP16 components before preparing INT8 graphs.
+
+```bash
+root=artifacts/phase6
+p=.venv-phase2/bin/python
+mkdir -p "$root"
+"$p" -s -m pip install --no-deps --target "$root/onnx-deps" onnx==1.18.0
+export HF_HUB_OFFLINE=1 PYTHONPATH="$root/onnx-deps"
+example="$root/inputs/calibration/libero_object-1-3-5101/observations/0000.bin"
+"$p" -s -m scripts.export_phase6 --observation "$example" --output "$root/onnx-fp16"
+"$p" -s -m scripts.build_phase6 --onnx "$root/onnx-fp16" --output "$root/trt-fp16" --runtime trt-fp16
+"$p" -s -m scripts.benchmark_phase6 --inputs "$root/inputs" --output "$root/bench-torch-fp16"
+control="$root/bench-torch-fp16/benchmark.json"
+"$p" -s -m scripts.benchmark_phase6 --inputs "$root/inputs" --output "$root/bench-trt-fp16" \
+    --engines "$root/trt-fp16/engines.json" --baseline "$control"
+```
+
+The next steps replay only calibration observations to determine activation ranges and build two explicit Q/DQ policies. The selective plan requests INT8 in the expert MLP and reuses the FP16 vision and prefix engines. The maximum plan also requests eligible attention and vision projections. The builder records failures and can reuse the corresponding FP16 component plan. Run build, benchmark and profiling commands sequentially to keep GPU load and power comparable.
+
+```bash
+"$p" -s -m scripts.export_phase6 --inputs "$root/inputs" --output "$root/calibrated"
+for plan in selective maximum; do
+    parts=()
+    if [[ $plan == selective ]]; then parts=(--components expert); fi
+    "$p" -s -m scripts.quantize_phase6 --onnx "$root/onnx-fp16" \
+        --calibration "$root/calibrated/calibration.json" --output "$root/onnx-$plan" --plan "$plan" "${parts[@]}"
+    "$p" -s -m scripts.build_phase6 --onnx "$root/onnx-$plan" --output "$root/trt-$plan" \
+        --runtime "trt-$plan" --fp16-fallback "$root/trt-fp16/engines.json" "${parts[@]}"
+    "$p" -s -m scripts.benchmark_phase6 --inputs "$root/inputs" --output "$root/bench-trt-$plan" \
+        --engines "$root/trt-$plan/engines.json" --baseline "$control"
+done
+```
+
+Add `--static-flow` to the PyTorch command to check the static graph boundary in eager mode. Add `--cuda-graph` to try full CUDA Graph capture or `--cuda-graph-expert` to capture only the expert integration while leaving the prefix eager. Add `--denoising-steps 5` to the TensorRT FP16 command for the independent schedule experiment. Use a fresh output directory for each run. For GPU evidence, profile a separate warmed chunk. Repeat this command with the other engine manifests or omit `--engines` for PyTorch.
+
+```bash
+mkdir -p "$root/trace"
+fixture="$root/inputs/validation/libero_object-2-6-6101/observations/0000.bin"
+nsys profile --sample=none --cpuctxsw=none --trace=cuda,nvtx --capture-range=cudaProfilerApi \
+    --capture-range-end=stop --output "$root/trace/trt-maximum" \
+    "$p" -s -m scripts.benchmark_phase6 --observation "$fixture" --trace \
+    --output "$root/trace/bench-trt-maximum" --engines "$root/trt-maximum/engines.json"
+nsys export --type=sqlite --output "$root/trace/trt-maximum.sqlite" "$root/trace/trt-maximum.nsys-rep"
+"$p" -s -m scripts.audit_phase6 --benchmarks "$root"/bench-*/benchmark.json \
+    --engines "$root/trt-fp16" "$root/trt-selective" "$root/trt-maximum" \
+    --traces "$root"/trace/*.sqlite --output "$root/audit.json"
+```
+
+Start a service for one runtime at a time. Omit `--engines` for PyTorch FP16. Keep the service bound to its Jetson loopback address. Start and stop each service in its own Jetson terminal before switching runtimes, so every episode starts with the intended model. In WSL, use the same Windows OpenSSH destination as in Phase 5.
+
+```bash
+# Jetson
+HF_HUB_OFFLINE=1 .venv-phase2/bin/python -s -m vla_jetson.libero_service \
+    --assets artifacts/phase5/assets --port 8746 --engines artifacts/phase6/trt-fp16/engines.json
+```
+
+```bash
+# WSL
+read -r -p 'Windows OpenSSH destination: ' JETSON_TARGET
+p="$HOME/.venvs/vla-phase5/bin/python"
+"$p" -s -m scripts.evaluate_phase6 --ssh-target "$JETSON_TARGET" --port 8746 \
+    --runtime trt-fp16 --output artifacts/phase6/closed-trt-fp16
+"$p" -s -m scripts.evaluate_phase6 --ssh-target "$JETSON_TARGET" --port 8746 \
+    --runtime trt-fp16 --output artifacts/phase6/closed-horizons --horizon-pilot
+```
+
+Pass `--case` to `scripts.compare_phase6_rollouts` followed by all the directories for one matched seed and initialization state. Repeat the argument for each evaluated case and supply `--output` for the JSON summary. The validator computes step rate from the recorded service window and checks board energy and chunk reuse against the raw traces. [Technical report](PHASE6_TENSORRT_REPORT.md), [walkthrough](learning/PHASE6_TENSORRT_WALKTHROUGH.md)
+
+To reproduce the independent five-step episodes, start the FP16 service with `--denoising-steps 5` and pass the same flag to `scripts.evaluate_phase6`. Use a fresh output directory. The evaluator checks that the reported schedule matches before sending the first observation.
+
+To reproduce expert-only CUDA Graph episodes, start the FP16 service with `--cuda-graph-expert` and keep the ten-step schedule. Pass `--runtime trt-fp16-graph-expert` to `scripts.evaluate_phase6` with a fresh output directory.

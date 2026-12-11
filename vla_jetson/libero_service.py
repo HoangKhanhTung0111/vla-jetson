@@ -74,8 +74,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8745)
+    parser.add_argument("--engines", type=Path, help="Phase 6 TensorRT engine manifest")
+    parser.add_argument("--denoising-steps", type=int, default=10)
+    parser.add_argument("--cuda-graph-expert", action="store_true")
     args = parser.parse_args()
-    backend = FP16Policy(args.assets, tegrastats=True)
+    if args.cuda_graph_expert and not args.engines:
+        parser.error("Expert graph capture requires a TensorRT manifest")
+    backend = FP16Policy(args.assets, tegrastats=True, denoising_steps=args.denoising_steps)
+    if args.engines:
+        from .libero_trt import install
+
+        install(backend, args.engines, graph_expert=args.cuda_graph_expert)
     with PolicyServer(args.port, backend) as service:
         print(f"Ready on loopback port {service.server_port}", flush=True)
         service.serve_forever()

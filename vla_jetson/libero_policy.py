@@ -21,7 +21,7 @@ def elapsed(start):
 
 
 class FP16Policy:
-    def __init__(self, assets: Path, *, tegrastats: bool = False):
+    def __init__(self, assets: Path, *, tegrastats: bool = False, denoising_steps: int = 10):
         import torch
         from lerobot.configs.policies import PreTrainedConfig
         from lerobot.policies.factory import make_pre_post_processors
@@ -42,6 +42,9 @@ class FP16Policy:
                 != (HORIZON, 1, PADDED_ACTION_DIM, 10)):
             raise ValueError("The checkpoint does not match the Phase 5 LIBERO policy contract")
         config.vlm_model_name = str(assets / "backbone")
+        if not 1 <= denoising_steps <= 10:
+            raise ValueError("The experimental denoising schedule must have 1–10 steps")
+        config.num_steps = denoising_steps
         # All backbone tensors are present in the full policy archive. Strict load verifies this.
         config.load_vlm_weights = False
         config.device = "cuda"
@@ -96,18 +99,23 @@ class FP16Policy:
         self.monitor = perf_counter_ns()
         return {"monitoring": True}
 
+    def prepare(self, observation):
+        torch = self.torch
+        raw = {"task": observation.task, "observation.state": torch.tensor(observation.state, dtype=torch.float32)}
+        for name, rgb in zip(CAMERAS, observation.images, strict=True):
+            pixels = torch.frombuffer(bytearray(rgb), dtype=torch.uint8).reshape(SIZE, SIZE, 3)
+            raw[name] = pixels.permute(2, 0, 1).contiguous().float().div_(255)
+        batch = self.preprocess(raw)
+        noise = torch.frombuffer(bytearray(observation.noise), dtype=torch.float32).reshape(
+            1, HORIZON, PADDED_ACTION_DIM).to("cuda")
+        return batch, noise
+
     def predict(self, observation):
         start = perf_counter_ns()
         torch = self.torch
         with torch.inference_mode():
-            raw = {"task": observation.task, "observation.state": torch.tensor(observation.state, dtype=torch.float32)}
-            for name, rgb in zip(CAMERAS, observation.images, strict=True):
-                pixels = torch.frombuffer(bytearray(rgb), dtype=torch.uint8).reshape(SIZE, SIZE, 3)
-                raw[name] = pixels.permute(2, 0, 1).contiguous().float().div_(255)
-            batch = self.preprocess(raw)
+            batch, noise = self.prepare(observation)
             self.policy.reset()
-            noise = torch.frombuffer(bytearray(observation.noise), dtype=torch.float32).reshape(
-                1, HORIZON, PADDED_ACTION_DIM).to("cuda")
             torch.cuda.synchronize()
             model_start = perf_counter_ns()
             audit = observe_dtypes(torch, self.policy) if self.probe_dtypes is None else nullcontext()
@@ -123,7 +131,7 @@ class FP16Policy:
                       "actions": actions[0].tolist(), "inference_ms": inference_ms,
                       "prepare_ms": (model_start - start) / 1e6, "post_ms": elapsed(post_start)}
             if self.probe_dtypes is None:
-                self.probe_dtypes = {"raw_state": str(raw["observation.state"].dtype), "noise": str(noise.dtype),
+                self.probe_dtypes = {"raw_state": "torch.float32", "noise": str(noise.dtype),
                                      "model_output": str(chunk.dtype), "execution_context": "torch.autocast(cuda,float16)",
                                      "denormalized_output": str(actions.dtype), "sampled_modules": dtypes}
         validate_prediction(result, observation)

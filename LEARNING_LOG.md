@@ -121,6 +121,18 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Timing and feedback** — The first observations and noise were byte-identical across each pair. From the next step onward, small action differences could change the input through simulator feedback. WSL reported longer durations than the Jetson service logs, so I retained the raw values and used the board clock for remote episode timing. A separate Windows-clock replay measured about 18–21 ms of overhead after subtracting backend time, with protocol and serialization included. Energy uses the Jetson's input-rail measurement window and includes the wait between predictions.
 
+## Phase 6 TensorRT deployment
+
+**Export boundaries** — TensorRT 10.3 rejected FP16 `Range` from the vision positional-ID code. The 512 × 512 profile always has an all-valid patch grid, so the exporter captures the original position IDs and checks exact output parity before substituting constants. The prefix builds the cache once. A separate expert engine takes that cache and the current latent at each Euler update.
+
+**Matched FP16** — Twelve held-out LIBERO observations averaged 1,492.88 ms on eager PyTorch and 226.17 ms on TensorRT. The normalized command MAE was 0.00066. Timing the TensorRT FP16 control first isolates the compiler and runtime benefit from any INT8 changes.
+
+**Explicit Q/DQ** — The selective engine uses per-channel weight scales and input activation scales from separate simulator episodes. Its 96 expert MLP GEMMs have signed INT8 inputs and integer accumulation tactics in the engine inspector. The full action chunks stayed within the validation drift limit and averaged 221.18 ms.
+
+**Coverage and quality** — Nsight recorded 960 native INT8 GEMMs per selective chunk. The maximum plan covered 80.50% of parameters and averaged 188.83 ms, but exceeded both action-drift limits. This left selective W8A8 as the native plan tested in full episodes.
+
+**Closed-loop effects** — TensorRT FP16 and PyTorch FP16 each solved two of the three fixed episodes, with aggregate throughput of 6.17 versus 2.15 steps/s. Expert-only CUDA Graph capture preserved the TensorRT step counts and increased throughput to 6.97 steps/s. Selective INT8 and five denoising steps both solved the seed-44 case in this small pilot. The 80-step horizon test reduced requests from 80 to 8 when the horizon increased from one to ten. [Technical report](docs/PHASE6_TENSORRT_REPORT.md), [walkthrough](docs/learning/PHASE6_TENSORRT_WALKTHROUGH.md)
+
 ## Entry template
 
 - **Date and machine**

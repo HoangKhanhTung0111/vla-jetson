@@ -24,6 +24,8 @@ Phase 5 runs LIBERO/MuJoCo under WSL and compares local FP16 with remote FP16 in
 
 The Jetson policy placed the alphabet soup in the basket after 158 simulator steps. The clip plays at simulated speed and shows both camera views.
 
+Phase 6 exports the LIBERO policy as vision, language-prefix and action-expert TensorRT engines on the Orin NX. TensorRT FP16 reduced matched model latency from 1,493 to 226 ms per chunk. Expert-only CUDA Graph capture raised closed-loop throughput to 6.97 simulator steps/s versus 2.15 for PyTorch FP16 at the same action horizon. The report also verifies selective and maximum-coverage native W8A8 and records their different action-drift outcomes. [Report](docs/PHASE6_TENSORRT_REPORT.md), [walkthrough](docs/learning/PHASE6_TENSORRT_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-6-tensorrt-libero)
+
 ## Repository layout
 
 | Path | Responsibility and rationale |

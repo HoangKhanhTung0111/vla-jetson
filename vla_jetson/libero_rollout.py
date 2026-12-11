@@ -14,7 +14,7 @@ from time import perf_counter_ns
 
 from .benchmark_metrics import timing
 from .libero_assets import MODEL, REVISION, WEIGHTS_SHA
-from .libero_wire import (ACTION_DIM, CAMERAS, SIZE, Backend, Observation, RemoteBackend, TunnelConnection,
+from .libero_wire import (ACTION_DIM, CAMERAS, HORIZON, SIZE, Backend, Observation, RemoteBackend, TunnelConnection,
                           initial_noise, json_bytes, validate_prediction)
 
 
@@ -95,15 +95,23 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     writer.append_data(video_frame(obs))
     details = cleanup.enter_context((args.output / "steps.jsonl").open("wb"))
     rows = []
+    capture_dir = args.output / "observations"
+    if args.capture_every:
+        capture_dir.mkdir()
     backend.start_episode()
     began = perf_counter_ns()
     try:
         for step in range(min(args.max_steps or contract["horizon"], contract["horizon"])):
             step_began = perf_counter_ns()
-            prediction = backend.predict(obs)
-            validate_prediction(prediction, obs)
-            # The pinned checkpoint re-observes after every executed action.
-            selected = np.asarray(prediction["actions"][0], dtype=np.float32)
+            if args.capture_every and step % args.capture_every == 0:
+                (capture_dir / f"{step:04}.bin").write_bytes(obs.encode())
+            chunk_index = step % args.execute_actions
+            prediction_row = {}
+            if chunk_index == 0:
+                prediction = backend.predict(obs)
+                validate_prediction(prediction, obs)
+                prediction_row = prediction
+            selected = np.asarray(prediction["actions"][chunk_index], dtype=np.float32)
             action = np.clip(selected, env.action_space.low, env.action_space.high)
             physics_began = perf_counter_ns()
             raw, reward, terminated, truncated, info = env.step(action)
@@ -111,7 +119,8 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
             success = bool(info["is_success"])
             next_obs = adapt_observation(raw, task, args.seed, step + 1)
             writer.append_data(video_frame(next_obs))
-            row = prediction | {"reward": float(reward), "success": success, "terminated": bool(terminated),
+            row = prediction_row | {"step": step, "chunk_start": step - chunk_index, "chunk_action_index": chunk_index,
+                                "reward": float(reward), "success": success, "terminated": bool(terminated),
                                 "truncated": bool(truncated), "physics_and_render_ms": physics_ms,
                                 "loop_ms": (perf_counter_ns() - step_began) / 1e6,
                                 "executed_action": action.tolist(), "input_state": obs.state,
@@ -133,7 +142,7 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     for key in ("inference_ms", "prepare_ms", "post_ms", "server_ms", "rtt_ms", "transport_estimate_ms",
                 "encode_ms", "physics_and_render_ms", "loop_ms"):
         if key in rows[0]:
-            durations[key] = timing([row[key] for row in rows])
+            durations[key] = timing([row[key] for row in rows if key in row])
     if "tegrastats" in readings and readings["tegrastats"]:
         samples = readings["tegrastats"]
         with (args.output / "tegrastats.csv").open("w", newline="", encoding="utf-8") as stream:
@@ -148,7 +157,7 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
                                  "system": platform.platform()},
         "seed": args.seed, "init_state": args.init_state, "warmups": args.warmups,
         "trial_limit": min(args.max_steps or contract["horizon"], contract["horizon"]),
-        "initial_observation_sha256": sha256(initial).hexdigest(), "actions_per_chunk": 1,
+        "initial_observation_sha256": sha256(initial).hexdigest(), "actions_per_chunk": args.execute_actions,
         "steps": len(rows), "success": last["success"], "terminated": last["terminated"],
         "truncated": last["truncated"],
         "stop_reason": ("success" if last["success"] else "terminated" if last["terminated"]
@@ -174,10 +183,17 @@ def main():
     parser.add_argument("--init-state", type=int, default=0)
     parser.add_argument("--warmups", type=int, default=2)
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument("--execute-actions", type=int, choices=range(1, HORIZON + 1), default=1,
+                        metavar="1..50", help="Number of chunk actions to execute before replanning")
+    parser.add_argument("--capture-every", type=int, default=0, help="Save an observation every N steps")
+    parser.add_argument("--expect-runtime", default="torch")
+    parser.add_argument("--expect-denoising-steps", type=int)
     parser.add_argument("--port", type=int, default=8745)
     parser.add_argument("--ssh-target", help="OpenSSH target for a direct -W tunnel to the Jetson loopback service")
     parser.add_argument("--ssh-executable", default="ssh")
     args = parser.parse_args()
+    if args.capture_every < 0:
+        parser.error("--capture-every must be nonnegative")
     if min(args.seed, args.task_id, args.init_state, args.warmups) < 0 or (args.max_steps is not None and args.max_steps < 1):
         parser.error("Task, seeds, warmups and initial state must be nonnegative and max steps positive")
 
@@ -201,9 +217,12 @@ def main():
             backend = RemoteBackend(conn)
             cleanup.callback(backend.close)
         identity = backend.health()
-        if (identity["model"], identity["revision"], identity["weights_sha256"], identity["action_steps"],
-                identity["requested_precision"]) != (MODEL, REVISION, WEIGHTS_SHA, 1, "fp16_autocast"):
+        if ((identity["model"], identity["revision"], identity["weights_sha256"], identity["action_steps"])
+                != (MODEL, REVISION, WEIGHTS_SHA, 1) or identity.get("runtime", "torch") != args.expect_runtime
+                or (args.expect_runtime == "torch" and identity["requested_precision"] != "fp16_autocast")):
             raise ValueError("Backend is serving a different policy contract")
+        if args.expect_denoising_steps is not None and identity["denoising_steps"] != args.expect_denoising_steps:
+            raise ValueError("Backend is serving a different denoising schedule")
         env, contract = make_env(args.suite, args.task_id, args.init_state)
         cleanup.callback(env.close)
         if contract["robot"] not in ("MountedPanda", "OnTheGroundPanda"):
