@@ -1,6 +1,6 @@
 # Roadmap
 
-Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phases 1 through 4.5 were validated on the physical Jetson. [System validation](docs/PHASE1_JETSON_REPORT.md), [SmolVLA baseline](docs/PHASE2_SMOLVLA_REPORT.md), [Floating-point comparison](docs/PHASE2_5_BENCHMARK_REPORT.md), [PTQ report](docs/PHASE3_PTQ_REPORT.md), [Hardware-aware inference](docs/PHASE3_5_HARDWARE_REPORT.md), [Low-rank and tensor-network comparison](docs/PHASE4_TENSOR_COMPRESSION_REPORT.md), [Activation-aware low rank](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md)
+Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phases 1 through 5 were validated on the physical Jetson. [System validation](docs/PHASE1_JETSON_REPORT.md), [SmolVLA baseline](docs/PHASE2_SMOLVLA_REPORT.md), [Floating-point comparison](docs/PHASE2_5_BENCHMARK_REPORT.md), [PTQ report](docs/PHASE3_PTQ_REPORT.md), [Hardware-aware inference](docs/PHASE3_5_HARDWARE_REPORT.md), [Low-rank and tensor-network comparison](docs/PHASE4_TENSOR_COMPRESSION_REPORT.md), [Activation-aware low rank](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md), [Closed-loop simulation](docs/PHASE5_LIBERO_REPORT.md)
 
 | Phase | Engineering objective | Evidence to proceed |
 | --- | --- | --- |
@@ -11,10 +11,11 @@ Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result
 | **3.5. Hardware-aware quantized inference** | Diagnose the packed-weight latency regression, verify native CUDA and TensorRT tactics on observed shapes, and benchmark selective integration and startup staging. | Validated on the Jetson. W8 staging recovered near-FP16 latency. Native plans reduced live CUDA allocation and ran slower end to end. CUDA hardware counters were unavailable under the existing profiling permissions. |
 | **4. SVD and tensor-network compression** | Evaluate SVD ranks and Tensor Train Matrix contraction independently, including the action expert's observed shapes. | Validated on the Jetson. Spectra, paired SVD policy runs, direct TT-Matrix probes, and size/latency Pareto plots document the trade-offs. |
 | **4.5. Activation-aware low rank** | Choose SVD ranks using calibration inputs, sensitivity, and measured GEMM latency. | Validated on the Jetson. Weighted SVD improved paired drift. The 2.10% plan passed held-out quality, while the 10.41% plans exceeded the validation limit. [Phase 4.5 report](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md) |
-| 5. Hybrid compression | Combine selected low-rank and quantization configurations. | Compare against each standalone method under matched conditions and identify the configurations worth carrying forward. |
+| **5. Closed-loop LIBERO simulation** | Run the dedicated Panda checkpoint in a local simulator and on a remote Jetson FP16 service. | Validated on the Jetson. Both paths succeeded on Object 0 and reached the Spatial 0 step limit. Paired traces, real video and measured board telemetry back the pilot. [Phase 5 report](docs/PHASE5_LIBERO_REPORT.md) |
 | 6. TensorRT optimization | Establish which model components can be exported and run through TensorRT. Record precision, shape profiles, and engine build settings. | Verify output parity and measure latency and memory using the same inputs and measurement boundaries as the baseline. |
 | 7. Triton Inference Server and gRPC | Serve the validated inference path through Triton and exercise it with a gRPC client. | Reproduce startup and request behavior, and measure local inference and end-to-end client latency separately. |
 | 8. Reproducible benchmarking | Package the measurement procedure and publish comparisons across the retained configurations. | Rerun from pinned inputs, versions, and device settings. Preserve raw measurements and document how the summaries were computed. |
+| Deferred hybrid compression | Revisit combined low-rank and quantization configurations after exercising the closed-loop baseline. | Pair independent and combined methods on the same verified track. |
 
 ## Benchmark protocol to establish in Phase 2
 

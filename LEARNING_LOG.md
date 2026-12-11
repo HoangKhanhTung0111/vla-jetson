@@ -109,6 +109,18 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Outcome** — The 10.41% plans exceeded the validation drift limit after both independent weighting and sequential refitting. The frozen 2.10% vision plan stayed within both quality limits on held-out episodes. It ran at 815.92 ms inside the FP16 timing range and drifted 1.21 MAE. Vanilla SVD at the same ranks drifted 7.05 MAE.
 
+## Phase 5 closed-loop LIBERO simulation
+
+**Separate checkpoint** — The requested HuggingFaceVLA policy uses a Panda state with eight values, two cameras and seven action outputs. It predicts 50 actions, executes one and observes again. The model supplies its own normalization statistics.
+
+**Compatibility** — MuJoCo 3.17.0 failed to initialize the robosuite 1.4.0 joint table. MuJoCo 3.3.2 worked under WSLg with GLFW. The LeRobot state processor expects a batched quaternion. The simulator adapter adds that batch and verifies each camera's wire orientation against the official preprocessing.
+
+**Local reference** — The spatial episode stopped at its 280-step limit. In the second task the local FP16 policy placed the alphabet soup in the basket after 158 simulated control steps. These are actual MuJoCo trajectories on the pinned LIBERO assets. [Technical report](docs/PHASE5_LIBERO_REPORT.md)
+
+**Physical Jetson** — The online FP16 policy repeated both outcomes, including one simulator-reported success over two trials. The action chunks came from physical Jetson CUDA calls averaging about 1.51 s. The end-to-end mean from the Jetson service window was 1.63–1.69 s per step. The object clip records the run that succeeded after 158 steps. The two interrupted spatial traces are archived separately. [Technical report](docs/PHASE5_LIBERO_REPORT.md), [walkthrough](docs/learning/PHASE5_SIMULATION_WALKTHROUGH.md)
+
+**Timing and feedback** — The first observations and noise were byte-identical across each pair. From the next step onward, small action differences could change the input through simulator feedback. WSL reported longer durations than the Jetson service logs, so I retained the raw values and used the board clock for remote episode timing. A separate Windows-clock replay measured about 18–21 ms of overhead after subtracting backend time, with protocol and serialization included. Energy uses the Jetson's input-rail measurement window and includes the wait between predictions.
+
 ## Entry template
 
 - **Date and machine**

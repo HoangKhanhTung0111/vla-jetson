@@ -362,3 +362,79 @@ python -m scripts.plot_phase45 --runs artifacts/phase45 --output docs/figures/ph
 ```
 
 [Phase 4.5 walkthrough](learning/PHASE4_5_WALKTHROUGH.md)
+
+## Phase 5 LIBERO closed loop
+
+Stage the separate LIBERO checkpoint once. Run this from the local project root with the existing Python. The command streams and verifies the 1.22 GB policy. It also stages the pinned tokenizer and backbone configuration. Transfer the `assets` contents to the identical relative directory on the Jetson using SCP or SFTP. The policy verifies the full model hash again before loading. [Public checkpoint revision](https://huggingface.co/HuggingFaceVLA/smolvla_libero/tree/6721902bc4d61e50a3bfdb11dfb4cb626f05d102)
+
+```powershell
+python -m vla_jetson.libero_assets --assets artifacts/phase5/assets --download-weights
+ssh -o BatchMode=yes $jetson "mkdir -p '$remoteDir/artifacts/phase5/assets'"
+scp -o BatchMode=yes -r artifacts/phase5/assets/model artifacts/phase5/assets/backbone "${jetson}:$remoteDir/artifacts/phase5/assets/"
+```
+
+In WSL Ubuntu 22.04, open the project root on the mounted Windows drive. Create an isolated simulator environment. The CUDA wheel command uses the official PyTorch CUDA 12.6 index. The lock records the actual tested versions, including MuJoCo 3.3.2 and robosuite 1.4.0. The mesh setup installs the pinned LIBERO assets inside the simulator environment and avoids the upstream interactive first-run prompt. GLFW renders via WSLg. [PyTorch wheel install guidance](https://pytorch.org/get-started/previous-versions/), [LeRobot LIBERO evaluation](https://huggingface.co/docs/lerobot/v0.4.4/libero)
+
+```bash
+python3 -m venv "$HOME/.venvs/vla-phase5"
+source "$HOME/.venvs/vla-phase5/bin/activate"
+python -m pip install --index-url https://download.pytorch.org/whl/cu126 torch==2.8.0+cu126 torchvision==0.23.0+cu126
+python -m pip install -r requirements/wsl-phase5.lock.txt
+python -m pip check
+export LIBERO_CONFIG_PATH="$HOME/.venvs/vla-phase5/libero-config"
+HF_HUB_DISABLE_XET=1 python -m scripts.setup_libero_wsl \
+    --config "$LIBERO_CONFIG_PATH" --assets "$HOME/.cache/vla-phase5/libero-0b3ea86"
+export HF_HUB_OFFLINE=1 MUJOCO_GL=glfw
+python -m vla_jetson.libero_rollout --mode local --max-steps 3 --warmups 1 \
+    --output artifacts/phase5/reference-smoke
+python -m vla_jetson.libero_rollout --mode local --suite libero_spatial --task-id 0 --seed 42 --init-state 0 \
+    --output artifacts/phase5/local-seed42
+python -m vla_jetson.libero_rollout --mode local --suite libero_object --task-id 0 --seed 43 --init-state 0 \
+    --output artifacts/phase5/local-object-seed43
+```
+
+Start the inference server in a separate Jetson terminal. It needs the existing Phase 2 Jetson virtual environment. The server binds loopback and uses `tegrastats` during remote episodes.
+
+```bash
+HF_HUB_OFFLINE=1 .venv-phase2/bin/python -s -m vla_jetson.libero_service \
+    --assets artifacts/phase5/assets --port 8745
+```
+
+Back in the same WSL environment, supply a Windows OpenSSH destination that has access to the Jetson. The `-W` tunnel connects to the Jetson's loopback port. A regular OpenSSH local port forward is also supported. Launch the matched rollout only after the local reference and initial smoke complete.
+
+```bash
+read -r -p 'Windows OpenSSH destination: ' JETSON_TARGET
+python -m vla_jetson.libero_rollout --mode remote --ssh-executable ssh.exe --ssh-target "$JETSON_TARGET" \
+    --suite libero_object --task-id 0 --seed 43 --init-state 0 --output artifacts/phase5/jetson-object-seed43
+python -m vla_jetson.libero_rollout --mode remote --ssh-executable ssh.exe --ssh-target "$JETSON_TARGET" \
+    --suite libero_spatial --task-id 0 --seed 42 --init-state 0 --output artifacts/phase5/jetson-seed42
+python -m scripts.probe_phase5_network --ssh-executable ssh.exe --ssh-target "$JETSON_TARGET" \
+    --output artifacts/phase5/network.json
+python -m scripts.compare_phase5 --pair artifacts/phase5/local-seed42 artifacts/phase5/jetson-seed42 \
+    --pair artifacts/phase5/local-object-seed43 artifacts/phase5/jetson-object-seed43 \
+    --output artifacts/phase5/comparison-both.json
+```
+
+Use fresh run directories. Each run keeps its real rollout MP4, initial observation, full action trace and episode summary. The remote run also saves board telemetry. [Phase 5 walkthrough](learning/PHASE5_SIMULATION_WALKTHROUGH.md)
+
+To check client timing independently of WSL, open a Windows PowerShell terminal and start a local SSH forward. Keep the Jetson policy service running for the check.
+
+```powershell
+ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -L 127.0.0.1:18745:127.0.0.1:8745 $jetson
+```
+
+In another Windows PowerShell terminal at the project root, replay a real initial observation. The probe measures lightweight health RTT first, then two unmeasured inference requests and twelve timed requests with identical camera, state and noise bytes. End the SSH forward with Ctrl+C when the probe completes.
+
+```powershell
+py -3.10 -m scripts.probe_phase5_network --port 18745 `
+    --observation artifacts/phase5/jetson-object-seed43/initial-observation.bin `
+    --output artifacts/phase5/windows-probe-jetson-object-seed43.json
+```
+
+With FFmpeg available in WSL, replay the original MP4 or render the compact README animation from the completed object trial.
+
+```bash
+ffmpeg -nostdin -filter_complex_threads 1 -i artifacts/phase5/jetson-object-seed43/rollout.mp4 \
+    -filter_complex 'fps=8,scale=384:-1:flags=lanczos,split[pictures][colors];[colors]palettegen=stats_mode=diff[palette];[pictures][palette]paletteuse=dither=bayer:bayer_scale=3' \
+    -loop 0 docs/media/phase5-libero-jetson.gif
+```

@@ -18,6 +18,12 @@ Phase 4 measures singular spectra across SmolVLA, executes rank-truncated FP16 f
 
 Phase 4.5 compares activation-weighted and vanilla SVD at identical ranks, using Jetson GEMM timing and validation sensitivity to choose which MLP layers to compress. A frozen decision is evaluated on a separate SO-100 split. [Technical report](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md), [walkthrough](docs/learning/PHASE4_5_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-45-activation-aware-rank-selection)
 
+Phase 5 runs LIBERO/MuJoCo under WSL and compares local FP16 with remote FP16 inference on the Jetson. The separate Panda checkpoint receives fresh camera views and robot state after each executed action. [Closed-loop report and architecture](docs/PHASE5_LIBERO_REPORT.md), [walkthrough](docs/learning/PHASE5_SIMULATION_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-5-libero-closed-loop)
+
+![Live LIBERO rollout driven by Jetson FP16 inference, showing agent and wrist cameras](docs/media/phase5-libero-jetson.gif)
+
+The Jetson policy placed the alphabet soup in the basket after 158 simulator steps. The clip plays at simulated speed and shows both camera views.
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -32,6 +38,7 @@ Phase 4.5 compares activation-weighted and vanilla SVD at identical ranks, using
 | `vla_jetson/native_ptq.py` | Adapts packed weights to verified CUDA operators and restores the original packed archive once for the dense FP16 path. |
 | `vla_jetson/low_rank.py`, `vla_jetson/smolvla_low_rank.py`, `vla_jetson/tensor_train.py` | Construct SVD factors, install checkpoint-bound plans, and execute a standalone TT-Matrix contraction. |
 | `vla_jetson/activation_svd.py`, `vla_jetson/phase45_data.py` | Collect activation moments, fit rank-truncated FP16 factors, and verify the disjoint episode splits. |
+| `vla_jetson/libero_*.py` | Stage the separate LIBERO checkpoint, adapt simulator observations, run the local policy or remote service, and measure closed-loop rollouts. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |
