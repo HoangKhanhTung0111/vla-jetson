@@ -228,6 +228,9 @@ def measured(root, closed_root):
         for row in rows) and all(not row["timing_errors"] for row in rows if row["id"] in {"torch", "trt-fp16"})
     shortlist = profiles(rows, ENGINEERING) if complete else {}
     evaluation = set(shortlist.values()) | {"torch", "trt-fp16"}
+    fp16 = [row for row in rows if BY_KEY[row["id"]].engine == "trt-fp16" and row["quality_pass"] is True]
+    if shortlist and fp16:
+        evaluation.add(min(fp16, key=lambda row: (row["latency_ms"], row["id"]))["id"])
     closed_complete = complete and evaluation <= {row["id"] for row in rows if has_objectives(row, DEPLOYMENT)}
     ranked = [row for row in rows if row["quality_pass"] is True]
     return {"status": "held-out-evaluation" if closed_complete else "offline-screening",

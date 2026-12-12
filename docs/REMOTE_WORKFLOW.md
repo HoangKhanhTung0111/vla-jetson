@@ -555,4 +555,11 @@ root=artifacts/phase65
 "$p" -s -m scripts.plot_phase65 --input "$root/final.json" --output "$root/pareto.svg"
 ```
 
+For the second bounded W4A16 probe, stop the rollout service and rerun the same three microbenchmark cases at TensorRT optimization level 3. The optimization-level 1 results stay in their original directory.
+
+```bash
+timeout 210 .venv-phase2/bin/python -s -m scripts.probe_phase65_w4 \
+    --optimization-level 3 --output artifacts/phase65/w4-probe-opt3
+```
+
 For the historical reference, substitute `--reference artifacts/phase6` for `--matrix` and omit `--closed`. Generate the SVG with the existing WSL Matplotlib environment. [Phase 6.5 report](PHASE6_5_PARETO_REPORT.md), [walkthrough](learning/PHASE6_5_PARETO_WALKTHROUGH.md)

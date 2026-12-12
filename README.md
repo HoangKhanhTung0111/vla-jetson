@@ -28,21 +28,25 @@ Phase 6 exports the LIBERO policy as vision, language-prefix and action-expert T
 
 ## LIBERO deployment trade-offs
 
-The Phase 6.5 figures currently show the preserved physical **Phase 6 reference**. Repeated combined runs, separate CUDA allocation measurements and the additional matched episodes await Jetson access. Storage includes the checkpoint kept by the TensorRT prototype. Board RAM includes the CPU and GPU's shared memory.
+Phase 6.5 compares 11 configurations on the physical Jetson. The timing and energy columns use 36 matched chunks per configuration. Four configurations also ran the same four held-out LIBERO episodes. Shared board RAM includes GPU use. The CUDA column reports the separate Nsight allocation trace, and deployable storage includes the checkpoint and engine files.
 
-| Phase 6 configuration | Model ms/chunk | Peak board RAM | Deployment storage | Board J/chunk | Chunk MAE | Pilot success |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| PyTorch FP16 | 1,492.88 | 5,224 MiB | 1.22 GB | 17.49 | 0.00000 | 2/3 |
-| PyTorch static FP16 | 1,476.49 | 5,081 MiB | 1.22 GB | 17.48 | 0.00016 | — |
-| TensorRT FP16 | 226.17 | 6,187 MiB | 2.23 GB | 4.22 | 0.00066 | 2/3 |
-| Selective W8A8 | 221.18 | 6,045 MiB | 2.19 GB | 4.12 | 0.00139 | 3/3 |
-| Maximum W8A8 | 188.83 | 5,877 MiB | 1.79 GB | 3.24 | 0.08054 | Drift gate failed |
-| FP16 + expert CUDA Graph | 181.43 | 6,648 MiB | 2.23 GB | 3.64 | 0.00066 | 2/3 |
-| FP16 + five updates | 171.51 | 6,258 MiB | 2.23 GB | 3.30 | 0.00633 | 3/3 |
+| Phase 6.5 configuration | Model ms/chunk | Peak board RAM (MiB) | Steady CUDA (GiB) | Storage (GB) | Board J/chunk | Chunk MAE | Held-out success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PyTorch FP16 | 1,492.96 | 6,149 | 1.569 | 1.22 | 17.23 | 0.00000 | 2/4 |
+| PyTorch static FP16 | 1,476.63 | 6,275 | 1.569 | 1.22 | 17.20 | 0.00016 | — |
+| TensorRT FP16 | 226.89 | 7,253 | 2.656 | 2.23 | 4.19 | 0.00066 | 2/4 |
+| Selective W8A8 | 220.56 | 7,278 | 2.602 | 2.19 | 4.07 | 0.00139 | — |
+| Maximum W8A8 | 188.16 | 7,117 | 2.179 | 1.79 | 3.26 | 0.08054 | Drift gate failed |
+| FP16 + expert graph | 181.70 | 7,345 | 2.295 | 2.23 | 3.60 | 0.00066 | — |
+| FP16 + five updates | 169.93 | 7,198 | 2.656 | 2.23 | 3.19 | 0.00633 | — |
+| FP16 + expert graph + five updates | 148.87 | 7,158 | 2.295 | 2.23 | 2.95 | 0.00633 | 2/4 |
+| Selective W8A8 + expert graph | 178.98 | 7,442 | 2.240 | 2.19 | 3.47 | 0.00139 | — |
+| Selective W8A8 + five updates | 167.83 | 7,316 | 2.602 | 2.19 | 3.18 | 0.00622 | — |
+| Selective W8A8 + expert graph + five updates | 146.66 | 7,251 | 2.240 | 2.19 | 2.85 | 0.00622 | 2/4 |
 
-![Phase 6 reference Pareto plots for latency, memory, action drift, success and energy](docs/media/phase65-phase6-reference.svg)
+![Phase 6.5 Jetson Pareto plots for latency, memory, action drift, success and energy](docs/media/phase65-pareto.svg)
 
-The historical starting choices are **FP16 with five updates** for speed, **PyTorch FP16** for memory and **selective W8A8** for balance. These choices reflect the three seeded Phase 6 cases and the observed board footprint. [Pareto report](docs/PHASE6_5_PARETO_REPORT.md), [walkthrough](docs/learning/PHASE6_5_PARETO_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-65-libero-pareto-analysis)
+**Speed-first** selects selective W8A8 with expert CUDA Graph and five updates. **Memory-first** selects eager PyTorch FP16. The **balanced** rule also selects eager PyTorch because the four matched cases tie on success and PyTorch leads on all three footprint objectives. FP16 with expert CUDA Graph and five updates is the third nondominated configuration with matched task results. [Pareto report and startup memory](docs/PHASE6_5_PARETO_REPORT.md), [walkthrough](docs/learning/PHASE6_5_PARETO_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-65-libero-pareto-analysis)
 
 ## Repository layout
 

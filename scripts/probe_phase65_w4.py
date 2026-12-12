@@ -19,17 +19,19 @@ def fused_layers(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--optimization-level", type=int, choices=(1, 3), default=1)
     args = parser.parse_args()
     from vla_jetson.libero_trt import tensorrt
 
     trt = tensorrt()
     args.output.mkdir(parents=True, exist_ok=False)
-    results = {"tensorrt": trt.__version__, "libero_expert_gate_mkn": [50, 480, 1280], "experiments": {}}
+    results = {"tensorrt": trt.__version__, "optimization_level": args.optimization_level,
+               "libero_expert_gate_mkn": [50, 480, 1280], "experiments": {}}
     for label, bits, k in (("fp16-native", 16, 480), ("fp16-padded", 16, 512), ("w4a16-padded", 4, 480)):
         folder = args.output / label
         folder.mkdir()
         try:
-            row = build(bits, folder, shape=(50, k, 1280), optimization=1, active_k=480)
+            row = build(bits, folder, shape=(50, k, 1280), optimization=args.optimization_level, active_k=480)
             if row.get("trtexec_exit") == 0:
                 layers = json.loads((folder / f"trt-int{bits}-layers.json").read_text(encoding="utf-8"))["Layers"]
                 log = (folder / f"trtexec-int{bits}.log").read_text(encoding="utf-8", errors="replace")

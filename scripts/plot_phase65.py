@@ -7,6 +7,35 @@ from pathlib import Path
 from scripts.analyze_phase65 import frontier, has_objectives
 
 
+def place_labels(axis, labels):
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.transforms import Bbox
+
+    figure = axis.figure
+    figure.canvas.draw()
+    renderer = figure.canvas.get_renderer()
+    font = FontProperties(size=9, weight="bold")
+    scale = figure.dpi / 72
+    bound = axis.bbox
+    locations = [axis.transData.transform((x, y)) for x, y, _, _ in labels]
+    obstacles = [Bbox.from_bounds(x - 4, y - 4, 8, 8) for x, y in locations]
+    offsets = [(r * dx, r * dy) for r in (9, 15, 23, 31, 40)
+               for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))]
+    for (X, Y, name, color), (px, py) in zip(labels, locations, strict=True):
+        width, height, descent = renderer.get_text_width_height_descent(name, font, ismath=False)
+        for dx, dy in offsets:
+            cx, cy = px + dx * scale, py + dy * scale
+            rect = Bbox.from_bounds(cx - width / 2 - 2, cy - (height + descent) / 2 - 2,
+                                    width + 4, height + descent + 4)
+            if (bound.contains(*rect.p0) and bound.contains(*rect.p1)
+                    and not any(rect.overlaps(other) for other in obstacles)):
+                obstacles.append(rect)
+                break
+        arrow = {"arrowstyle": "-", "color": color, "alpha": 0.55, "linewidth": 0.6} if max(abs(dx), abs(dy)) > 15 else None
+        axis.annotate(name, (X, Y), xytext=(dx, dy), textcoords="offset points", color=color,
+                      ha="center", va="center", fontproperties=font, arrowprops=arrow, zorder=4)
+
+
 def charts(result, path):
     import matplotlib
 
@@ -41,6 +70,7 @@ def charts(result, path):
     figure.text(0.09, 0.955, title, fontsize=21, weight="bold", color="#17283b")
     figure.text(0.09, 0.915, status, fontsize=10.5, color="#4b6075")
     for axis, (x, y, heading, x_label, y_label, sx, sy, log) in zip(axes.flat, specs, strict=True):
+        markers = []
         available = [row for row in rows if has_objectives(row, (x, y))]
         efficient = {row["id"] for row in frontier([r for r in available if r["quality_pass"] is True], (x, y))}
         axis.set_title(heading, loc="left", weight="bold", color="#17283b")
@@ -66,10 +96,19 @@ def charts(result, path):
             Y = (1 - row[y]) * 100 if y == "task_failure_rate" else row[y] / sy
             failed = row["quality_pass"] is False
             color = "#b13c36" if failed else "#057f86" if row["id"] in efficient else "#57728f"
+            if y == "task_failure_rate" and not reference:
+                low, high = row["task_success_wilson"]
+                axis.errorbar(X, Y, yerr=[[max(0, Y - 100 * low)], [max(0, 100 * high - Y)]],
+                              fmt="none", ecolor=color, alpha=0.45, capsize=3, zorder=2)
             axis.scatter(X, Y, marker="x" if failed else "o", c=color, s=54 if failed else 43, zorder=3)
+            if not reference:
+                markers.append((X, Y, str(index), color))
+                continue
             shift = [(-9, 8), (8, -10), (7, 8), (13, -6), (6, 6), (-8, -12), (-10, 5)][(index - 1) % 7]
             axis.annotate(str(index), (X, Y), xytext=shift, textcoords="offset points", color=color,
                           fontsize=9, weight="bold", annotation_clip=False)
+        if markers:
+            place_labels(axis, markers)
     labels = [f"{index}  {row['label']}" for index, row in enumerate(rows, 1)]
     for start in range(0, len(labels), 4):
         figure.text(0.09, 0.115 - start * 0.006, "     ".join(labels[start:start + 4]), fontsize=9, color="#354d63")

@@ -1,0 +1,571 @@
+{
+  "status": "held-out-evaluation",
+  "checkpoint": {
+    "model": "HuggingFaceVLA/smolvla_libero",
+    "revision": "6721902bc4d61e50a3bfdb11dfb4cb626f05d102",
+    "checkpoint_sha256": "71d9563c8295284acba8fc2d5c19de000d6fe9ba58a406832af7ef3d221ed52f"
+  },
+  "rows": [
+    {
+      "id": "torch",
+      "label": "PyTorch FP16",
+      "denoising_steps": 10,
+      "expert_graph": false,
+      "runtime": "torch",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 0,
+      "deployable_bytes": 1222906921,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4208,
+        "checkpoint_load": 6571,
+        "engine_load": null,
+        "warmup": 6556,
+        "steady_state": 6579
+      },
+      "startup_board_ram_mib": 6571,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 1675625407,
+        "warmup": 1684407394,
+        "steady_state": 1684407394
+      },
+      "gpu_active_bytes": 1684407394,
+      "startup_gpu_active_bytes": 1684407394,
+      "verified_memory_rounds": 2,
+      "latency_ms": 1492.9561023333333,
+      "p95_ms": 1538.2140017499999,
+      "round_mean_range_ms": [
+        1470.7565833333333,
+        1533.3927728333333
+      ],
+      "board_ram_mib": 6149,
+      "energy_j_per_chunk": 17.22539702433604,
+      "chunk_mae": 0.0,
+      "worst_first_action_mae": 0.0,
+      "timed_chunks": 36,
+      "independent_rounds": 3,
+      "task_successes": 2,
+      "task_episodes": 4,
+      "task_failure_rate": 0.5,
+      "task_success_wilson": [
+        0.15003898915214947,
+        0.8499610108478506
+      ],
+      "closed_loop_steps_per_s": 1.6225905572491703,
+      "closed_loop_j_per_step": 6.206938233006976,
+      "closed_loop_peak_board_ram_mib": 5632
+    },
+    {
+      "id": "torch-static",
+      "label": "PyTorch static FP16",
+      "denoising_steps": 10,
+      "expert_graph": false,
+      "runtime": "torch-static",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 0,
+      "deployable_bytes": 1222906921,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4209,
+        "checkpoint_load": 6408,
+        "engine_load": 5732,
+        "warmup": 6366,
+        "steady_state": 6402
+      },
+      "startup_board_ram_mib": 6408,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 1675628348,
+        "warmup": 1684407389,
+        "steady_state": 1684407389
+      },
+      "gpu_active_bytes": 1684407389,
+      "startup_gpu_active_bytes": 1684407389,
+      "verified_memory_rounds": 2,
+      "latency_ms": 1476.6250015833334,
+      "p95_ms": 1493.123241,
+      "round_mean_range_ms": [
+        1461.0580179166666,
+        1484.3472713333333
+      ],
+      "board_ram_mib": 6275,
+      "energy_j_per_chunk": 17.20428617523586,
+      "chunk_mae": 0.0001617214723055007,
+      "worst_first_action_mae": 0.0003045639355799982,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "trt-fp16",
+      "label": "TensorRT FP16",
+      "denoising_steps": 10,
+      "expert_graph": false,
+      "runtime": "trt-fp16",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 1010419332,
+      "deployable_bytes": 2233335682,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4200,
+        "checkpoint_load": 6339,
+        "engine_load": 7013,
+        "warmup": 7216,
+        "steady_state": 7295
+      },
+      "startup_board_ram_mib": 7216,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2843750517,
+        "warmup": 2852275935,
+        "steady_state": 2852275935
+      },
+      "gpu_active_bytes": 2852275935,
+      "startup_gpu_active_bytes": 2852275935,
+      "verified_memory_rounds": 2,
+      "latency_ms": 226.88812666666666,
+      "p95_ms": 227.765419,
+      "round_mean_range_ms": [
+        226.72933875,
+        227.1790815
+      ],
+      "board_ram_mib": 7253,
+      "energy_j_per_chunk": 4.186819847486347,
+      "chunk_mae": 0.0006642598039096421,
+      "worst_first_action_mae": 0.0017816824755365296,
+      "timed_chunks": 36,
+      "independent_rounds": 3,
+      "task_successes": 2,
+      "task_episodes": 4,
+      "task_failure_rate": 0.5,
+      "task_success_wilson": [
+        0.15003898915214947,
+        0.8499610108478506
+      ],
+      "closed_loop_steps_per_s": 3.7408611154496634,
+      "closed_loop_j_per_step": 2.781719292035061,
+      "closed_loop_peak_board_ram_mib": 6431
+    },
+    {
+      "id": "trt-selective",
+      "label": "Selective W8A8",
+      "denoising_steps": 10,
+      "expert_graph": false,
+      "runtime": "trt-selective",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 962803020,
+      "deployable_bytes": 2185769752,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4196,
+        "checkpoint_load": 6431,
+        "engine_load": 7319,
+        "warmup": 7407,
+        "steady_state": 7445
+      },
+      "startup_board_ram_mib": 7407,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2785090401,
+        "warmup": 2793615480,
+        "steady_state": 2793615480
+      },
+      "gpu_active_bytes": 2793615480,
+      "startup_gpu_active_bytes": 2793615480,
+      "verified_memory_rounds": 2,
+      "latency_ms": 220.5577115,
+      "p95_ms": 223.22736125,
+      "round_mean_range_ms": [
+        220.45423858333334,
+        221.31316766666666
+      ],
+      "board_ram_mib": 7278,
+      "energy_j_per_chunk": 4.067920976060154,
+      "chunk_mae": 0.0013855226238818086,
+      "worst_first_action_mae": 0.002555745786854199,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "trt-maximum",
+      "label": "Maximum W8A8",
+      "denoising_steps": 10,
+      "expert_graph": false,
+      "runtime": "trt-maximum",
+      "quality_pass": false,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 571556148,
+      "deployable_bytes": 1794619564,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4197,
+        "checkpoint_load": 6522,
+        "engine_load": 6822,
+        "warmup": 7290,
+        "steady_state": 7356
+      },
+      "startup_board_ram_mib": 7290,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2330956899,
+        "warmup": 2339482016,
+        "steady_state": 2339482016
+      },
+      "gpu_active_bytes": 2339482016,
+      "startup_gpu_active_bytes": 2339482016,
+      "verified_memory_rounds": 2,
+      "latency_ms": 188.16046183333333,
+      "p95_ms": 189.85047674999998,
+      "round_mean_range_ms": [
+        188.00532816666666,
+        189.63113416666667
+      ],
+      "board_ram_mib": 7117,
+      "energy_j_per_chunk": 3.2551923012352217,
+      "chunk_mae": 0.08054428412963587,
+      "worst_first_action_mae": 0.13636609675761843,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "trt-graph",
+      "label": "FP16 + graph",
+      "denoising_steps": 10,
+      "expert_graph": true,
+      "runtime": "trt-fp16-graph-expert",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 1010419332,
+      "deployable_bytes": 2233335682,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4200,
+        "checkpoint_load": 6308,
+        "engine_load": 7029,
+        "warmup": 7327,
+        "steady_state": 7349
+      },
+      "startup_board_ram_mib": 7327,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2843750517,
+        "warmup": 2854375741,
+        "steady_state": 2464305469
+      },
+      "gpu_active_bytes": 2464305469,
+      "startup_gpu_active_bytes": 2854375741,
+      "verified_memory_rounds": 2,
+      "latency_ms": 181.70022341666666,
+      "p95_ms": 182.345652,
+      "round_mean_range_ms": [
+        180.77543958333334,
+        181.7914215
+      ],
+      "board_ram_mib": 7345,
+      "energy_j_per_chunk": 3.598898524549889,
+      "chunk_mae": 0.0006642598039096421,
+      "worst_first_action_mae": 0.0017816824755365296,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "trt-five",
+      "label": "FP16 + five steps",
+      "denoising_steps": 5,
+      "expert_graph": false,
+      "runtime": "trt-fp16",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 1010419332,
+      "deployable_bytes": 2233335682,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4198,
+        "checkpoint_load": 6312,
+        "engine_load": 7081,
+        "warmup": 7259,
+        "steady_state": 7304
+      },
+      "startup_board_ram_mib": 7259,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2843750517,
+        "warmup": 2852275644,
+        "steady_state": 2852275644
+      },
+      "gpu_active_bytes": 2852275644,
+      "startup_gpu_active_bytes": 2852275644,
+      "verified_memory_rounds": 2,
+      "latency_ms": 169.931616,
+      "p95_ms": 171.30929975,
+      "round_mean_range_ms": [
+        169.59459841666666,
+        170.30218425
+      ],
+      "board_ram_mib": 7198,
+      "energy_j_per_chunk": 3.1939541335618196,
+      "chunk_mae": 0.006332392153479824,
+      "worst_first_action_mae": 0.01787237184388297,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "trt-graph-five",
+      "label": "FP16 + graph + five steps",
+      "denoising_steps": 5,
+      "expert_graph": true,
+      "runtime": "trt-fp16-graph-expert",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 1010419332,
+      "deployable_bytes": 2233335682,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4203,
+        "checkpoint_load": 6541,
+        "engine_load": 7213,
+        "warmup": 7427,
+        "steady_state": 7439
+      },
+      "startup_board_ram_mib": 7427,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2843750517,
+        "warmup": 2854372791,
+        "steady_state": 2464302519
+      },
+      "gpu_active_bytes": 2464302519,
+      "startup_gpu_active_bytes": 2854372791,
+      "verified_memory_rounds": 2,
+      "latency_ms": 148.86535475,
+      "p95_ms": 151.41256575,
+      "round_mean_range_ms": [
+        148.86198891666666,
+        149.04876591666667
+      ],
+      "board_ram_mib": 7158,
+      "energy_j_per_chunk": 2.948688220963208,
+      "chunk_mae": 0.006332392153479824,
+      "worst_first_action_mae": 0.01787237184388297,
+      "timed_chunks": 36,
+      "independent_rounds": 3,
+      "task_successes": 2,
+      "task_episodes": 4,
+      "task_failure_rate": 0.5,
+      "task_success_wilson": [
+        0.15003898915214947,
+        0.8499610108478506
+      ],
+      "closed_loop_steps_per_s": 4.204194049558805,
+      "closed_loop_j_per_step": 2.414363311883912,
+      "closed_loop_peak_board_ram_mib": 6471
+    },
+    {
+      "id": "selective-graph",
+      "label": "Selective W8A8 + graph",
+      "denoising_steps": 10,
+      "expert_graph": true,
+      "runtime": "trt-selective-graph-expert",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 962803020,
+      "deployable_bytes": 2185769752,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4199,
+        "checkpoint_load": 6307,
+        "engine_load": 7246,
+        "warmup": 7388,
+        "steady_state": 7399
+      },
+      "startup_board_ram_mib": 7388,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2785090401,
+        "warmup": 2795712675,
+        "steady_state": 2405642403
+      },
+      "gpu_active_bytes": 2405642403,
+      "startup_gpu_active_bytes": 2795712675,
+      "verified_memory_rounds": 2,
+      "latency_ms": 178.98226658333334,
+      "p95_ms": 180.07120175,
+      "round_mean_range_ms": [
+        178.31532991666666,
+        179.3130915
+      ],
+      "board_ram_mib": 7442,
+      "energy_j_per_chunk": 3.472947964132375,
+      "chunk_mae": 0.0013855226238818086,
+      "worst_first_action_mae": 0.002555745786854199,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "selective-five",
+      "label": "Selective W8A8 + five steps",
+      "denoising_steps": 5,
+      "expert_graph": false,
+      "runtime": "trt-selective",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 962803020,
+      "deployable_bytes": 2185769752,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4203,
+        "checkpoint_load": 6428,
+        "engine_load": 7365,
+        "warmup": 7451,
+        "steady_state": 7464
+      },
+      "startup_board_ram_mib": 7451,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2785090401,
+        "warmup": 2793616266,
+        "steady_state": 2793616266
+      },
+      "gpu_active_bytes": 2793616266,
+      "startup_gpu_active_bytes": 2793616266,
+      "verified_memory_rounds": 2,
+      "latency_ms": 167.83148825,
+      "p95_ms": 171.53237875,
+      "round_mean_range_ms": [
+        166.59753783333332,
+        169.20498908333334
+      ],
+      "board_ram_mib": 7316,
+      "energy_j_per_chunk": 3.176534486026736,
+      "chunk_mae": 0.006215226957006269,
+      "worst_first_action_mae": 0.019582441209682395,
+      "timed_chunks": 36,
+      "independent_rounds": 3
+    },
+    {
+      "id": "selective-graph-five",
+      "label": "Selective W8A8 + graph + five steps",
+      "denoising_steps": 5,
+      "expert_graph": true,
+      "runtime": "trt-selective-graph-expert",
+      "quality_pass": true,
+      "checkpoint_bytes": 1218047032,
+      "engine_bytes": 962803020,
+      "deployable_bytes": 2185769752,
+      "scheduled_rounds": 3,
+      "observed_rounds": 3,
+      "timing_errors": {},
+      "memory_stage_board_ram_mib": {
+        "idle": 4203,
+        "checkpoint_load": 6545,
+        "engine_load": 7438,
+        "warmup": 7570,
+        "steady_state": 7571
+      },
+      "startup_board_ram_mib": 7570,
+      "memory_stage_gpu_bytes": {
+        "idle": 0,
+        "checkpoint_load": 1675625407,
+        "engine_load": 2785090401,
+        "warmup": 2795713863,
+        "steady_state": 2405643591
+      },
+      "gpu_active_bytes": 2405643591,
+      "startup_gpu_active_bytes": 2795713863,
+      "verified_memory_rounds": 2,
+      "latency_ms": 146.65880066666668,
+      "p95_ms": 147.56093275,
+      "round_mean_range_ms": [
+        146.56361783333332,
+        147.14037225
+      ],
+      "board_ram_mib": 7251,
+      "energy_j_per_chunk": 2.846371346795208,
+      "chunk_mae": 0.006215226957006269,
+      "worst_first_action_mae": 0.019582441209682395,
+      "timed_chunks": 36,
+      "independent_rounds": 3,
+      "task_successes": 2,
+      "task_episodes": 4,
+      "task_failure_rate": 0.5,
+      "task_success_wilson": [
+        0.15003898915214947,
+        0.8499610108478506
+      ],
+      "closed_loop_steps_per_s": 4.22156992637863,
+      "closed_loop_j_per_step": 2.399290689947177,
+      "closed_loop_peak_board_ram_mib": 6867
+    }
+  ],
+  "profiles": {
+    "speed-first": "selective-graph-five",
+    "memory-first": "torch",
+    "balanced": "torch"
+  },
+  "offline_shortlist": {
+    "speed-first": "selective-graph-five",
+    "memory-first": "torch",
+    "balanced": "selective-graph-five"
+  },
+  "evaluation_required": [
+    "selective-graph-five",
+    "torch",
+    "trt-fp16",
+    "trt-graph-five"
+  ],
+  "frontier": [
+    "torch",
+    "trt-graph-five",
+    "selective-graph-five"
+  ],
+  "offline_frontier": [
+    "torch",
+    "torch-static",
+    "trt-graph-five",
+    "selective-graph",
+    "selective-graph-five"
+  ],
+  "memory_axis": "gpu_active_bytes",
+  "objectives": [
+    "latency_ms",
+    "board_ram_mib",
+    "gpu_active_bytes",
+    "deployable_bytes",
+    "energy_j_per_chunk",
+    "task_failure_rate"
+  ]
+}

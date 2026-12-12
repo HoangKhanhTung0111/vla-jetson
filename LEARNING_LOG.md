@@ -137,7 +137,9 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Measurement split** — The timing and memory passes now run independently. CUDA allocation lifetimes can account for TensorRT buffers while sampled board RAM includes the shared CPU and GPU footprint. Keeping the two values separate avoids counting GPU-backed pages twice. The full matrix keeps the Phase 6 quality limits and uses four new held-out LIBERO cases for finalists.
 
-**Validation status** — Jetson SSH timed out during this phase. The reference plots replay the previously measured Phase 6 artifacts. Combined runtime results, allocation peaks, W4A16 and the new task outcomes remain pending on the board. [Phase 6.5 report](docs/PHASE6_5_PARETO_REPORT.md)
+**Physical validation** — After SSH recovered, the Jetson completed 33 timing sessions, 22 CUDA memory traces, and 16 matched rollouts. Selective W8A8 with expert graph replay and five updates averaged 146.66 ms per chunk on the median round and delivered 4.22 simulator steps/s. All four evaluated configurations solved the same two of four scenes.
+
+**Memory and W4A16** — Graph capture cleared PyTorch's unused allocator cache. In the fastest configuration, traced CUDA fell from 2.604 GiB at startup to 2.240 GiB at steady state. Board RAM was measured separately. TensorRT optimization level 3 fused the W4A16 gate and reduced its plan size, but the isolated GEMM still took 33.14 µs versus 28.67 µs for padded FP16. [Phase 6.5 report](docs/PHASE6_5_PARETO_REPORT.md)
 
 ## Entry template
 
