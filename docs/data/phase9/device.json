@@ -1,0 +1,55 @@
+{
+  "source": {
+    "file": "phase9/original-phase1/phase1-jetson.json",
+    "sha256": "90ba75759a02bed1261a5d1cfa58ea8b5830a00adc6e616a76f56b5d82f6992c"
+  },
+  "test_log": {
+    "file": "phase9/original-phase1/phase1-jetson-tests.log",
+    "sha256": "2abb931e5ee50986c29ea155eda5909c7a6fae365b47ce49a2961e98d6c6355d"
+  },
+  "cross_check": {
+    "file": "phase9/original-phase1/phase1-jetson-native.txt",
+    "sha256": "df934cf570bc0630e7a20112f8765293a095e3f8877414e42c8cda7ab682b19f"
+  },
+  "system": {
+    "os": "Linux",
+    "kernel_release": "5.15.148-tegra",
+    "architecture": "aarch64"
+  },
+  "python": "3.10.12",
+  "gpu": {
+    "source": "libcuda.so.1",
+    "status": "detected",
+    "devices": [
+      {
+        "ordinal": 0,
+        "name": "Orin"
+      }
+    ]
+  },
+  "jetson_core": "36.4.7-20250918154033",
+  "ram": {
+    "source": "/proc/meminfo",
+    "total_bytes": 16416145408,
+    "available_bytes": 14098309120
+  },
+  "tensorrt": {
+    "python_import_status": "not_found",
+    "python_binding_version": null,
+    "packages": {
+      "libnvinfer-dispatch10": "10.3.0.30-1+cuda12.5",
+      "libnvinfer-lean10": "10.3.0.30-1+cuda12.5",
+      "libnvinfer10": "10.3.0.30-1+cuda12.5",
+      "python3-libnvinfer": "10.3.0.30-1+cuda12.5",
+      "python3-libnvinfer-dispatch": "10.3.0.30-1+cuda12.5",
+      "python3-libnvinfer-lean": "10.3.0.30-1+cuda12.5",
+      "tensorrt": "10.3.0.30-1+cuda12.5",
+      "tensorrt-libs": "10.3.0.30-1+cuda12.5"
+    }
+  },
+  "tests": 8,
+  "storage": {
+    "total_bytes": 981814759424,
+    "free_bytes": 656435023872
+  }
+}

@@ -1,6 +1,6 @@
 # Roadmap
 
-Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result that can be inspected and repeated. Phases 1 through 6.5 were validated on the physical Jetson. [System validation](docs/PHASE1_JETSON_REPORT.md), [SmolVLA baseline](docs/PHASE2_SMOLVLA_REPORT.md), [Floating-point comparison](docs/PHASE2_5_BENCHMARK_REPORT.md), [PTQ report](docs/PHASE3_PTQ_REPORT.md), [Hardware-aware inference](docs/PHASE3_5_HARDWARE_REPORT.md), [Low-rank and tensor-network comparison](docs/PHASE4_TENSOR_COMPRESSION_REPORT.md), [Activation-aware low rank](docs/PHASE4_5_ACTIVATION_AWARE_REPORT.md), [Closed-loop simulation](docs/PHASE5_LIBERO_REPORT.md), [TensorRT deployment](docs/PHASE6_TENSORRT_REPORT.md), [Pareto analysis](docs/PHASE6_5_PARETO_REPORT.md)
+Target hardware is the NVIDIA Jetson Orin NX 16GB. Phases 1–8 were validated on the physical board. Phase 9 audits the measurements and packages the frozen project. [Technical synthesis](docs/PHASE9_TECHNICAL_REPORT.md) · [Phase-by-phase evidence index](docs/PHASE9_EVIDENCE_INDEX.md)
 
 | Phase | Engineering objective | Evidence to proceed |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ Target hardware is the NVIDIA Jetson Orin NX 16GB. Each phase ends with a result
 | **6.5. Multi-objective LIBERO optimization** | Compare combined runtimes with loading and steady-state CUDA plus board memory, and build measured Pareto profiles. | Validated on the Jetson. Eleven repeated timing and memory configurations, sixteen additional rollouts, and a bounded fused W4A16 probe support the final profiles. [Phase 6.5 report](docs/PHASE6_5_PARETO_REPORT.md) |
 | **7. Production-oriented edge backend** | Serve both validated LIBERO profiles over gRPC, compare action-chunk schedulers, and qualify the versioned Triton deployment. | Native Triton 2.49 and Docker Compose passed matched action replay and repeated switching on the Jetson. The isolated speed worker exits cleanly. [Phase 7 report](docs/PHASE7_EDGE_REPORT.md) |
 | **8. Jetson monitoring and model management** | Display hardware and inference measurements, switch deployment profiles privately, and follow LIBERO progress live. | Validated on the Jetson. Captured a real matched rollout, verified collection overhead and private management, and replayed matched actions under Compose. [Phase 8 report](docs/PHASE8_MONITORING_REPORT.md) |
+| **9. Final audit and portfolio** | Reconcile methods and quantitative claims, verify the frozen implementation, and prepare interview and learning material. | Audited raw results and the two benchmark tracks. Published the final README, evidence verifier and checked receipts. [Audit index](docs/PHASE9_EVIDENCE_INDEX.md) · [Learning curriculum](docs/learning/PROJECT_LEARNING_CURRICULUM.md) |
 | Deferred hybrid compression | Revisit combined low-rank and quantization configurations after exercising the closed-loop baseline. | Pair independent and combined methods on the same verified track. |
 
 ## Benchmark protocol to establish in Phase 2

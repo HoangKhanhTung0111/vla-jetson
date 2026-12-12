@@ -1,0 +1,46 @@
+{
+  "track": "LIBERO",
+  "device": "NVIDIA Jetson Orin NX 16GB",
+  "server": "native Triton 2.49 and Phase 8 gRPC gateway",
+  "native_power_mode": "MAXN 0",
+  "warmups_per_profile": 2,
+  "repeats": 1,
+  "profiles": {
+    "speed": {
+      "measurements": 12,
+      "bitwise_fp32_match": true,
+      "model": {
+        "mean_ms": 147.76787941666666,
+        "p50_ms": 147.6106325,
+        "p95_ms": 148.81204835,
+        "chunks_per_second": 6.767370581127866
+      },
+      "rtt": {
+        "mean_ms": 161.17996316666665,
+        "p50_ms": 161.06947250000002,
+        "p95_ms": 162.30770635,
+        "chunks_per_second": 6.2042451205052025
+      },
+      "source_sha256": "87cabd382335bfe4782577e2c10415ee59dcae737ecbc48321f0dbec51aece20"
+    },
+    "memory": {
+      "measurements": 12,
+      "bitwise_fp32_match": true,
+      "model": {
+        "mean_ms": 1612.4080575,
+        "p50_ms": 1606.3301305,
+        "p95_ms": 1641.8579912999999,
+        "chunks_per_second": 0.6201904011509816
+      },
+      "rtt": {
+        "mean_ms": 1623.89459125,
+        "p50_ms": 1617.784306,
+        "p95_ms": 1653.36478265,
+        "chunks_per_second": 0.6158035166742231
+      },
+      "source_sha256": "329497a3064d67f20592b87d0fca24469022b1da80b350120a27a4aaa92e459a"
+    }
+  },
+  "reference": "Phase 6.5 round-0 action arrays and observation SHA-256",
+  "final_unload_ms": 3237.860565
+}

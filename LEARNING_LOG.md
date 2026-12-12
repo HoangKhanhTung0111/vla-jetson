@@ -27,7 +27,7 @@ Add an entry for each verification session with the date, machine, question, com
 ## Jetson verification checklist
 
 - [x] Run the test suite on the board and record the OS, architecture, Python version, and result.
-- [x] Save a diagnostic JSON report as shown in the [README](README.md#logging-and-tests).
+- [x] Save a diagnostic JSON report as shown in the [diagnostic guide](docs/DIAGNOSTICS.md#logging-and-tests).
 - [x] Check the board model and L4T release, and record whether JetPack metapackages are installed.
 - [x] Record the CUDA compiler and toolkit metadata separately from installed runtime packages.
 - [x] Record the TensorRT Debian package versions and compare imports from the project interpreter and system Python.
@@ -166,6 +166,14 @@ Add an entry for each verification session with the date, machine, question, com
 **Overhead.** The off–on–on–off replay held the request inputs, action noise and board power mode fixed. All 96 action chunks matched their references byte for byte. Mean loopback latency increased by 0.11% on Speed-first and 1.19% on Memory-first. The collector used about 112–114 MiB resident memory and less than 0.3% of one CPU core during the two on blocks. [Per-block and combined results](docs/data/phase8/overhead-summary.json)
 
 **Compose and access.** The container reused the approved image with the NVIDIA runtime and read-only board utility mounts. The authenticated dashboard loaded Speed-first and recorded a 12-chunk replay with bitwise-matched output. Anonymous and cross-origin switch attempts were rejected. All 74 Python tests passed on the Jetson. [Compose evidence](docs/data/phase8/compose-validation.json)
+
+## Phase 9 audit and portfolio
+
+**Cross-phase comparisons.** Rebuilt the Phase 6.5 outputs from the original timing, memory and rollout files. Small floating-point summation differences have no effect on the published rows or selected frontier. The Phase 6 FP16-to-FP16 backend comparison supports the 6.60× headline. The Phase 6.5 graph-plus-five rows isolate the smaller selective INT8 contribution on the repeated workload. The SO-100 track has a separate model, control convention and offline quality metric.
+
+**Public evidence.** Published sanitized receipts from 50 SO-100 runs and 11 LIBERO runs that previously required access to the retained archives. The audit checks the README table calculations, profile selection, repeated Phase 8 actions and recorded energy. The retained evidence checks also verify paired inputs, timing windows, error calculations and source hashes. [Evidence index](docs/PHASE9_EVIDENCE_INDEX.md)
+
+**Final checks.** Reviewed license status, pinned dependencies, the private-network trust boundary, documentation links and the tracked files. All 74 tests passed on the Jetson. The WSL run skipped the two hardware and isolated-ONNX cases. Both live profiles repeated their Phase 6.5 actions bit for bit across all 24 measured chunks. The portfolio discloses AI assistance and retains the negative experiments. [Technical report](docs/PHASE9_TECHNICAL_REPORT.md) · [Final service replay](docs/data/phase9/final-service-replay.json) · [Interview preparation](docs/learning/INTERVIEW_PREPARATION.md)
 
 ## Entry template
 

@@ -42,6 +42,27 @@ try {
 }
 ```
 
+### Sync a committed revision over a relay
+
+This variant sends a Git archive and verifies the archive on the Jetson before extraction. It works with SSH relays that do not reliably stream a separate hash list on standard input. The archive includes the selected commit's tracked files and leaves unrelated files at the destination intact. The initial connection and `$remoteDir` validation above still apply.
+
+```powershell
+$revision = (git rev-parse HEAD).Trim()
+$remoteArchive = 'vla-commit-' + [guid]::NewGuid().ToString('N') + '.tar'
+$localArchive = Join-Path ([IO.Path]::GetTempPath()) $remoteArchive
+try {
+    git archive --format=tar --output=$localArchive $revision
+    if ($LASTEXITCODE -ne 0) { throw 'Git archive failed' }
+    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $localArchive).Hash.ToLowerInvariant()
+    scp -o BatchMode=yes -o ConnectTimeout=8 $localArchive "${jetson}:$remoteArchive"
+    if ($LASTEXITCODE -ne 0) { throw 'Upload failed' }
+    ssh -o BatchMode=yes -o ConnectTimeout=8 $jetson "set -e; printf '%s  %s\n' '$digest' '$remoteArchive' | sha256sum -c; mkdir -p -- '$remoteDir'; tar -xf '$remoteArchive' -C '$remoteDir'; rm -- '$remoteArchive'"
+    if ($LASTEXITCODE -ne 0) { throw 'Verification or extraction failed' }
+} finally {
+    if (Test-Path -LiteralPath $localArchive) { Remove-Item -LiteralPath $localArchive }
+}
+```
+
 ## Run on the board
 
 Use `ssh $jetson` to open a remote shell and change to the remote project directory with `cd`. If there is no project virtual environment yet, run `python3 -m venv --without-pip .venv` to create one from the existing system Python without bootstrapping pip. Run the diagnostics and tests through that interpreter. `mkdir -p` creates the output directory if needed. `>` saves the JSON and `2>` saves the debug log. The `unittest` invocation discovers the repository's current tests and prints each result.
@@ -53,7 +74,7 @@ mkdir -p artifacts
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Cross-check the output with the native commands in the [README](../README.md#read-and-verify-the-diagnostic). On this board, the absolute compiler path worked in SSH sessions and only system Python could see the installed TensorRT bindings. The observed versions and the reasons for those differences are in the [physical validation report](PHASE1_JETSON_REPORT.md).
+Cross-check the output with the native commands in the [diagnostic guide](DIAGNOSTICS.md#read-and-verify-the-diagnostic). On this board, the absolute compiler path worked in SSH sessions and only system Python could see the installed TensorRT bindings. The observed versions and the reasons for those differences are in the [physical validation report](PHASE1_JETSON_REPORT.md).
 
 To retrieve the JSON after returning to the local PowerShell session, create a local output directory and copy the file from the remote project. Git ignores the `artifacts/` directory.
 
