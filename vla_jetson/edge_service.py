@@ -18,6 +18,7 @@ import grpc
 from . import edge_pb2 as pb, edge_pb2_grpc as rpc
 from .edge_backend import (HEALTH, MODEL_VERSION, PREDICT, START, STOP, TritonRuntime,
                            WorkerRuntime, observation_from_proto, prediction_dict)
+from .edge_telemetry import GatewayTelemetry
 from .libero_wire import MAX_REQUEST, json_bytes
 
 PROFILES = {pb.SPEED: "speed", pb.MEMORY: "memory"}
@@ -40,7 +41,7 @@ def memory_snapshot():
 
 
 class EdgeService(rpc.EdgeServicer):
-    def __init__(self, runtime, *, lease_seconds=120):
+    def __init__(self, runtime, *, lease_seconds=120, telemetry=False):
         self.runtime = runtime
         self.lock = Lock()
         self.state = (pb.UNLOADED, {})
@@ -51,6 +52,7 @@ class EdgeService(rpc.EdgeServicer):
         self.latest = {}
         self.counters = pb.Counters()
         self.stats_lock = Lock()
+        self.telemetry = GatewayTelemetry() if telemetry else None
 
     def _count(self, **increments):
         with self.stats_lock:
@@ -117,11 +119,24 @@ class EdgeService(rpc.EdgeServicer):
             if self.state[0] == desired and desired != pb.UNLOADED:
                 return self._status()
             began = perf_counter_ns()
-            self.state = pb.UNLOADED, {}
-            self.runtime.unload()
-            if desired:
-                self.state = desired, self.runtime.load(PROFILES[desired])
-            elapsed = (perf_counter_ns() - began) / 1e6
+            if self.telemetry:
+                self.telemetry.switching(pb.Profile.Name(desired).lower())
+            transition = None
+            try:
+                old = self.state[0]
+                self.state = pb.UNLOADED, {}
+                self.runtime.unload()
+                unloaded = perf_counter_ns()
+                if desired:
+                    self.state = desired, self.runtime.load(PROFILES[desired])
+                finished = perf_counter_ns()
+                elapsed = (finished - began) / 1e6
+                transition = {"profile": pb.Profile.Name(desired).lower(), "total_ms": elapsed,
+                              "unload_ms": (unloaded - began) / 1e6 if old else None,
+                              "load_ms": (finished - unloaded) / 1e6 if desired else None}
+            finally:
+                if self.telemetry:
+                    self.telemetry.switched(transition)
             self._count(switches=1)
             LOGGER.info("Profile %s selected in %.1f ms via %s", desired, elapsed, self.runtime.name)
             return self._status(elapsed)
@@ -159,6 +174,17 @@ class EdgeService(rpc.EdgeServicer):
         return pb.ProbeReply(service_ms=(perf_counter_ns() - began) / 1e6)
 
     def Predict(self, request, context):
+        if self.telemetry is None:
+            return self._predict(request, context)
+        profile = self.state[0]
+        reply = None
+        try:
+            reply = self._predict(request, context)
+            return reply
+        finally:
+            self.telemetry.prediction(profile, reply)
+
+    def _predict(self, request, context):
         began = perf_counter_ns()
         observation = self._validate(request, context)
         with self._exclusive(context):
@@ -190,6 +216,14 @@ class EdgeService(rpc.EdgeServicer):
     def Metrics(self, request, context):
         return self.metrics()
 
+    def dashboard_snapshot(self):
+        profile, identity = self.state
+        return self.telemetry.snapshot(profile) | {
+            "profile": pb.Profile.Name(profile).lower(), "ready": bool(profile),
+            "backend": self.runtime.name, "busy": self.lock.locked(), "episode_active": bool(self.episode),
+            "admission_queue_depth": 0, "denoising_steps": identity.get("denoising_steps"),
+            "last_episode_cuda_peak_reserved_bytes": self.latest.get("cuda_peak_reserved_bytes")}
+
 
 def prometheus(service):
     values = service.metrics()
@@ -220,6 +254,8 @@ class MonitoringHandler(BaseHTTPRequestHandler):
         service = self.server.service
         if self.path == "/metrics":
             status, payload = 200, prometheus(service)
+        elif self.path == "/telemetry" and service.telemetry:
+            status, payload = 200, json_bytes(service.dashboard_snapshot())
         elif self.path == "/livez":
             status, payload = 200, b"live\n"
         elif self.path == "/readyz":
@@ -228,7 +264,7 @@ class MonitoringHandler(BaseHTTPRequestHandler):
         else:
             status, payload = 404, b"not found\n"
         self.send_response(status)
-        self.send_header("Content-Type", "text/plain; version=0.0.4")
+        self.send_header("Content-Type", "application/json" if self.path == "/telemetry" else "text/plain; version=0.0.4")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
@@ -253,13 +289,14 @@ def main():
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--engines", type=Path)
     parser.add_argument("--triton-port", type=int, help="Local Triton HTTP port (loopback, explicit model control)")
+    parser.add_argument("--telemetry", action="store_true", help="Collect rolling dashboard request statistics")
     args = parser.parse_args()
     if args.triton_port is None and args.assets is None:
         parser.error("Pass --triton-port or provide --assets for the native worker")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     runtime = (TritonRuntime(args.triton_port) if args.triton_port is not None
                else WorkerRuntime(args.assets.resolve(), args.engines.resolve() if args.engines else None))
-    service = EdgeService(runtime)
+    service = EdgeService(runtime, telemetry=args.telemetry)
     server, port = make_server(service, args.port)
     monitor = HTTPServer(("127.0.0.1", args.metrics_port), MonitoringHandler)
     monitor.service = service

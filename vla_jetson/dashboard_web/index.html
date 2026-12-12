@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Jetson Edge Monitor</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>JETSON <strong>EDGE</strong></span></div>
+    <div class="services"><span id="gateway" class="pill">Gateway · —</span><span id="triton" class="pill">Triton · —</span></div>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="context">ORIN NX · 16 GB</p><h1>Edge monitor</h1></div>
+      <div class="range"><span id="freshness" role="status">Waiting for telemetry</span>
+        <label for="range" class="sr">History window</label>
+        <select id="range"><option value="15">Last 15 minutes</option><option value="60">Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last 24 hours</option></select>
+      </div>
+    </section>
+
+    <section class="tiles" aria-label="Hardware summary">
+      <article><p>GPU utilization</p><strong id="gpu">—</strong><small id="gpu-clock">Frequency · —</small></article>
+      <article><p>CPU utilization</p><strong id="cpu">—</strong><small id="cpu-online">Online cores · —</small></article>
+      <article><p>Shared RAM</p><strong id="ram">—</strong><small id="ram-available">Available · —</small></article>
+      <article><p>Board input power</p><strong id="power">—</strong><small id="thermal">GPU temperature · —</small></article>
+    </section>
+
+    <section class="workspace">
+      <article class="panel">
+        <div class="panel-head"><h2>Compute utilization</h2><div class="legend"><span><i class="green"></i>GPU</span><span><i class="blue"></i>CPU</span></div></div>
+        <div id="compute-chart" class="chart" role="img" aria-label="CPU and GPU utilization over time"></div>
+      </article>
+      <article class="panel controls">
+        <div class="panel-head"><h2>Deployment profile</h2><span class="pill" id="profile">—</span></div>
+        <p class="detail" id="profile-state" role="status">Waiting for gateway telemetry</p>
+        <div class="choices">
+          <button data-profile="speed" disabled><span>Speed-first</span><small>Selective W8A8 · CUDA Graph</small></button>
+          <button data-profile="memory" disabled><span>Memory-first</span><small>Eager PyTorch FP16</small></button>
+        </div>
+        <div class="control-footer"><button class="text-button" data-profile="unloaded" disabled>Unload model</button><small id="switch">Last switch · —</small></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Inference latency</h2><div class="legend"><span><i class="green"></i>Model p50</span><span><i class="blue"></i>Model p95</span></div></div>
+        <div id="latency-chart" class="chart" role="img" aria-label="Model median and p95 latency over time"></div>
+        <dl class="grid-stats" id="latency-stats"></dl>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>LIBERO rollout</h2><span id="rollout-status" class="pill">Idle</span></div>
+        <p id="rollout-task" class="detail">Waiting for a simulator session</p>
+        <div class="progress"><progress id="progress" max="1" value="0"></progress><strong id="rollout-steps">—</strong></div>
+        <dl class="grid-stats" id="rollout-stats"></dl>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Power history</h2><div class="legend"><span><i class="amber"></i>Board input</span></div></div>
+        <div id="power-chart" class="chart" role="img" aria-label="Board input power over time"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Service and memory</h2></div>
+        <dl class="grid-stats service-stats" id="service-stats"></dl>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

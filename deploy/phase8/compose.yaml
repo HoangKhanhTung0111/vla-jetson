@@ -1,0 +1,82 @@
+# Layer this file after deploy/phase7/compose.yaml.
+services:
+  edge:
+    command: ["--telemetry"]
+
+  dashboard:
+    image: nvcr.io/nvidia/l4t-jetpack:r36.4.0@sha256:34ccf0f3b63c6da9eee45f2e79de9bf7fdf3beda9abfd72bbf285ae9d40bb673
+    runtime: nvidia
+    network_mode: host
+    user: "${EDGE_UID:?set device user ID}:${EDGE_GID:?set device group ID}"
+    working_dir: /workspace
+    depends_on:
+      edge:
+        condition: service_healthy
+    volumes:
+      - "${EDGE_PROJECT:?set absolute Jetson checkout path}:/workspace:ro"
+      - type: bind
+        source: "${EDGE_MONITOR_STATE:?set writable metrics directory}"
+        target: /var/lib/vla-monitor
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${EDGE_MONITOR_TOKEN:?set private token file}"
+        target: /run/dashboard/token
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /usr/bin/tegrastats
+        target: /usr/bin/tegrastats
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /usr/sbin/nvpmodel
+        target: /usr/sbin/nvpmodel
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /etc/nvpmodel.conf
+        target: /etc/nvpmodel.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /var/lib/nvpmodel
+        target: /var/lib/nvpmodel
+        read_only: true
+        bind: {create_host_path: false}
+    environment:
+      EDGE_MONITOR_PORT: "${EDGE_MONITOR_PORT:-8750}"
+      PYTHONPATH: /workspace/artifacts/phase7/grpc-deps
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+    entrypoint:
+      - /workspace/.venv-phase2/bin/python
+      - -m
+      - vla_jetson.dashboard
+      - --port
+      - "${EDGE_MONITOR_PORT:-8750}"
+      - --gateway-port
+      - "${EDGE_GRPC_PORT:-8746}"
+      - --gateway-metrics-port
+      - "${EDGE_METRICS_PORT:-8747}"
+      - --triton-http-port
+      - "${TRITON_HTTP_PORT:-8800}"
+      - --triton-metrics-port
+      - "${TRITON_METRICS_PORT:-8802}"
+      - --token-file
+      - /run/dashboard/token
+      - --database
+      - /var/lib/vla-monitor/metrics.sqlite
+      - --cuda-memory
+    healthcheck:
+      test:
+        - CMD
+        - /workspace/.venv-phase2/bin/python
+        - -c
+        - >-
+          from os import environ; from pathlib import Path;
+          from urllib.request import Request, urlopen; from vla_jetson.dashboard import authorization;
+          urlopen(Request('http://127.0.0.1:' + environ['EDGE_MONITOR_PORT'] + '/api/snapshot',
+          headers={'Authorization': authorization(Path('/run/dashboard/token')).decode()}), timeout=2).close()
+      interval: 10s
+      timeout: 3s
+      retries: 4

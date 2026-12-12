@@ -54,6 +54,16 @@ Phase 7 runs the speed-first and memory-first profiles on the Jetson from a loca
 
 Both synchronous profiles completed the matched Object task through Triton. Both one-step prefetch runs hit the 280-step limit, so synchronous execution remains the default. [Measured scheduler results](docs/data/phase7-edge.json)
 
+## Live Jetson dashboard
+
+Phase 8 combines native device readings, Triton metrics, rolling gateway timings and live LIBERO progress in a browser. The dashboard stores a day of readings in SQLite and can load Speed-first, load Memory-first or unload the active model through the Phase 7 gateway. Browser access uses authenticated SSH forwarding and a private operator token. [Technical report](docs/PHASE8_MONITORING_REPORT.md) · [Beginner walkthrough](docs/learning/PHASE8_MONITORING_WALKTHROUGH.md) · [Native and Compose setup](docs/REMOTE_WORKFLOW.md#phase-8-jetson-dashboard)
+
+![Live Jetson dashboard during the recorded Speed-first LIBERO rollout](docs/media/phase8-dashboard.png)
+
+The recorded Object task completed in 151 steps and 27.40 seconds of wall time. All 38 predicted action chunks matched the prior Phase 7 run bit for bit. [Dashboard demo](docs/media/phase8-demo.mp4) · [Actual simulator recording](docs/media/phase8-libero.mp4) · [Raw rollout and overhead evidence](docs/data/phase8/)
+
+In four matched Jetson replay blocks, enabling monitoring changed mean loopback latency by +0.11% for Speed-first and +1.19% for Memory-first. All 96 measured action chunks matched their references bit for bit. [Overhead method and results](docs/PHASE8_MONITORING_REPORT.md#monitoring-overhead)
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -70,6 +80,7 @@ Both synchronous profiles completed the matched Object task through Triton. Both
 | `vla_jetson/activation_svd.py`, `vla_jetson/phase45_data.py` | Collect activation moments, fit rank-truncated FP16 factors, and verify the disjoint episode splits. |
 | `vla_jetson/libero_*.py` | Stage the separate LIBERO checkpoint, adapt simulator observations, run the local policy or remote service, and measure closed-loop rollouts. |
 | `vla_jetson/edge*.py`, `vla_jetson/edge.proto`, `deploy/phase7/` | Define the gRPC protocol, profile lifecycle, serving backends, metrics and versioned Triton repository. |
+| `vla_jetson/dashboard*.py`, `vla_jetson/monitor_metrics.py`, `vla_jetson/dashboard_web/`, `deploy/phase8/` | Collect board and inference measurements, serve the dashboard, and forward simulator progress and model controls. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |

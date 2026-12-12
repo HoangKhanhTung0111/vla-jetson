@@ -1,0 +1,298 @@
+{
+  "checks": {
+    "anonymous_snapshot": 401,
+    "anonymous_switch": 401,
+    "cross_origin_switch": 403,
+    "foreign_host": 403,
+    "native_metric_sources_live": true
+  },
+  "final-snapshot": {
+    "time": 1797082100.2782383,
+    "board": {
+      "ram_used_mib": 5300,
+      "ram_total_mib": 15656,
+      "vdd_in_mw": 7862,
+      "gpu_temperature_c": 53.687,
+      "cpu_pct": 12.75,
+      "cpu_online": 8,
+      "gpu_pct": 0,
+      "gpu_mhz": 918.0,
+      "gpu_clocks_mhz": [],
+      "ram_available_bytes": 10642075648,
+      "cuda_free_bytes": 8142536704,
+      "cuda_total_bytes": 16416145408,
+      "cuda_sample_time": 1797082094.2747653,
+      "power_mode": "MAXN"
+    },
+    "gateway": {
+      "request_count": 14,
+      "request_errors": 0,
+      "error_rate_pct": 0.0,
+      "chunks_per_second": 0.0,
+      "model_latency_ms": null,
+      "gateway_latency_ms": null,
+      "sample_cap": 1024,
+      "window_seconds": 60.0,
+      "switch_target": null,
+      "last_switch": {
+        "profile": "unloaded",
+        "total_ms": 3235.843654,
+        "unload_ms": 3235.84327,
+        "load_ms": null
+      },
+      "profile": "unloaded",
+      "ready": false,
+      "backend": "triton-python",
+      "busy": false,
+      "episode_active": false,
+      "admission_queue_depth": 0,
+      "denoising_steps": null,
+      "last_episode_cuda_peak_reserved_bytes": 1287651328,
+      "live": true
+    },
+    "triton": {
+      "live": true,
+      "success": null,
+      "failure": 0.0,
+      "pending": null,
+      "queue_us": null
+    },
+    "rollout": {
+      "progress": null,
+      "end_to_end_ms": null,
+      "transport_residual_ms": null,
+      "negative_residuals": 0
+    }
+  },
+  "loaded-snapshot": {
+    "sample": {
+      "time": 1797082052.274527,
+      "board": {
+        "ram_used_mib": 7673,
+        "ram_total_mib": 15656,
+        "vdd_in_mw": 9991,
+        "gpu_temperature_c": 53.875,
+        "cpu_pct": 19.75,
+        "cpu_online": 8,
+        "gpu_pct": 0,
+        "gpu_mhz": 918.0,
+        "gpu_clocks_mhz": [],
+        "ram_available_bytes": 8551788544,
+        "cuda_free_bytes": 9128873984,
+        "cuda_total_bytes": 16416145408,
+        "cuda_sample_time": 1797082046.2715373,
+        "power_mode": "MAXN"
+      },
+      "gateway": {
+        "request_count": 0,
+        "request_errors": 0,
+        "error_rate_pct": null,
+        "chunks_per_second": 0.0,
+        "model_latency_ms": null,
+        "gateway_latency_ms": null,
+        "sample_cap": 1024,
+        "window_seconds": 60.0,
+        "switch_target": null,
+        "last_switch": {
+          "profile": "speed",
+          "total_ms": 35218.759076,
+          "unload_ms": null,
+          "load_ms": 35218.729827
+        },
+        "profile": "speed",
+        "ready": true,
+        "backend": "triton-python",
+        "busy": false,
+        "episode_active": false,
+        "admission_queue_depth": 0,
+        "denoising_steps": 5,
+        "last_episode_cuda_peak_reserved_bytes": null,
+        "live": true
+      },
+      "triton": {
+        "live": true,
+        "success": 1.0,
+        "failure": 0.0,
+        "pending": 0.0,
+        "queue_us": 50.0
+      },
+      "rollout": {
+        "progress": null,
+        "end_to_end_ms": null,
+        "transport_residual_ms": null,
+        "negative_residuals": 0
+      }
+    },
+    "control": {
+      "target": "speed",
+      "state": "complete",
+      "total_ms": 35218.759076
+    }
+  },
+  "prediction-snapshot": {
+    "time": 1797082094.2785103,
+    "board": {
+      "ram_used_mib": 7679,
+      "ram_total_mib": 15656,
+      "vdd_in_mw": 19151,
+      "gpu_temperature_c": 57.562,
+      "cpu_pct": 33.125,
+      "cpu_online": 8,
+      "gpu_pct": 96,
+      "gpu_mhz": 918.0,
+      "gpu_clocks_mhz": [],
+      "ram_available_bytes": 8142548992,
+      "cuda_free_bytes": 8142536704,
+      "cuda_total_bytes": 16416145408,
+      "cuda_sample_time": 1797082094.2747653,
+      "power_mode": "MAXN"
+    },
+    "gateway": {
+      "request_count": 13,
+      "request_errors": 0,
+      "error_rate_pct": 0.0,
+      "chunks_per_second": 0.21666666666666667,
+      "model_latency_ms": {
+        "count": 13,
+        "mean": 194.84587930769231,
+        "p50": 147.232784,
+        "p95": 395.3264869999991,
+        "p99": 691.4327101999993
+      },
+      "gateway_latency_ms": {
+        "count": 13,
+        "mean": 206.86210815384615,
+        "p50": 158.086904,
+        "p95": 411.8317349999991,
+        "p99": 714.3778997999995
+      },
+      "sample_cap": 1024,
+      "window_seconds": 60.0,
+      "switch_target": null,
+      "last_switch": {
+        "profile": "speed",
+        "total_ms": 35100.19579,
+        "unload_ms": null,
+        "load_ms": 35100.180173
+      },
+      "profile": "speed",
+      "ready": true,
+      "backend": "triton-python",
+      "busy": true,
+      "episode_active": true,
+      "admission_queue_depth": 0,
+      "denoising_steps": 5,
+      "last_episode_cuda_peak_reserved_bytes": null,
+      "live": true
+    },
+    "triton": {
+      "live": true,
+      "success": 16.0,
+      "failure": 0.0,
+      "pending": 0.0,
+      "queue_us": 747.0
+    },
+    "rollout": {
+      "progress": null,
+      "end_to_end_ms": null,
+      "transport_residual_ms": null,
+      "negative_residuals": 0
+    }
+  },
+  "replay-summary": {
+    "measured_predictions": 12,
+    "worst_same_profile_max_abs": 0.0,
+    "summary": {
+      "inference_ms": {
+        "mean_ms": 147.36084258333332,
+        "p50_ms": 147.21761850000001,
+        "p95_ms": 148.19029344999998,
+        "chunks_per_second": 6.786063261239123
+      },
+      "server_ms": {
+        "mean_ms": 153.05350875,
+        "p50_ms": 152.770837,
+        "p95_ms": 154.266405,
+        "chunks_per_second": 6.533662692002806
+      },
+      "edge_service_ms": {
+        "mean_ms": 158.32017508333334,
+        "p50_ms": 158.05567150000002,
+        "p95_ms": 159.3813852,
+        "chunks_per_second": 6.316314389329348
+      },
+      "rtt_ms": {
+        "mean_ms": 161.01359441666668,
+        "p50_ms": 160.761528,
+        "p95_ms": 162.1562144,
+        "chunks_per_second": 6.210655712785511
+      },
+      "service_minus_policy_ms": {
+        "mean_ms": 5.266666333333331,
+        "p50_ms": 5.284239999999997,
+        "p95_ms": 5.418667049999989,
+        "chunks_per_second": 189.87342973882477
+      },
+      "rtt_minus_service_ms": {
+        "mean_ms": 2.6934193333333405,
+        "p50_ms": 2.729713000000004,
+        "p95_ms": 2.827720849999996,
+        "chunks_per_second": 371.27527363606356
+      }
+    },
+    "bitwise_fp32_match": true
+  },
+  "unloaded-snapshot": {
+    "time": 1797082016.2721274,
+    "board": {
+      "ram_used_mib": 4842,
+      "ram_total_mib": 15656,
+      "vdd_in_mw": 7822,
+      "gpu_temperature_c": 53.875,
+      "cpu_pct": 3.0,
+      "cpu_online": 8,
+      "gpu_pct": 0,
+      "gpu_mhz": 918.0,
+      "gpu_clocks_mhz": [],
+      "ram_available_bytes": 11116691456,
+      "cuda_free_bytes": 11130277888,
+      "cuda_total_bytes": 16416145408,
+      "cuda_sample_time": 1797082014.269405,
+      "power_mode": "MAXN"
+    },
+    "gateway": {
+      "request_count": 0,
+      "request_errors": 0,
+      "error_rate_pct": null,
+      "chunks_per_second": 0.0,
+      "model_latency_ms": null,
+      "gateway_latency_ms": null,
+      "sample_cap": 1024,
+      "window_seconds": 60.0,
+      "switch_target": null,
+      "last_switch": null,
+      "profile": "unloaded",
+      "ready": false,
+      "backend": "triton-python",
+      "busy": false,
+      "episode_active": false,
+      "admission_queue_depth": 0,
+      "denoising_steps": null,
+      "last_episode_cuda_peak_reserved_bytes": null,
+      "live": true
+    },
+    "triton": {
+      "live": true,
+      "success": null,
+      "failure": null,
+      "pending": null,
+      "queue_us": null
+    },
+    "rollout": {
+      "progress": null,
+      "end_to_end_ms": null,
+      "transport_residual_ms": null,
+      "negative_residuals": 0
+    }
+  }
+}

@@ -644,3 +644,75 @@ python -m scripts.summarize_edge --benchmark artifacts/phase7/triton-loopback \
     --episodes artifacts/phase7/triton-closed --cases 1 --probes artifacts/phase7/triton-network \
     --output artifacts/phase7/triton-summary.json
 ```
+
+## Phase 8 Jetson dashboard
+
+Reuse the Phase 7 Triton archive, policy files, Python environment and gRPC wheels. Sync the Phase 8 source with the Phase 1 procedure above. Keep the SSH destination and token in private local files. A running Phase 7 deployment can use a separate set of loopback ports for validation.
+
+```bash
+# Jetson, in the repository root. Create a new token once and keep it private.
+mkdir -p artifacts/phase8/state
+export EDGE_MONITOR_TOKEN="$PWD/artifacts/phase8/token"
+export EDGE_MONITOR_STATE="$PWD/artifacts/phase8/state"
+export PYTHONPATH="$PWD/artifacts/phase7/grpc-deps"
+(umask 077; set -o noclobber; .venv-phase2/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))' > "$EDGE_MONITOR_TOKEN")
+```
+
+`umask 077` restricts the new token file to its owner. `noclobber` protects an existing token if you repeat the command. Copy the file to the WSL client through your authorized private transfer workflow and restrict its permissions there too. Browser sign-in uses username `operator` and the token as the password. Restart the monitor after rotating the token.
+
+```bash
+# Native Jetson. Start the Phase 7 Triton process first.
+# Terminal 1 starts the gateway. Terminal 2 runs the collector for that same gateway.
+.venv-phase2/bin/python -m vla_jetson.edge_service --triton-port 8800 --telemetry
+.venv-phase2/bin/python -m vla_jetson.dashboard --token-file "$EDGE_MONITOR_TOKEN" \
+    --database "$EDGE_MONITOR_STATE/metrics.sqlite" --cuda-memory
+```
+
+The gateway binds its existing gRPC and metrics ports `8746` and `8747`. The monitor polls Triton HTTP `8800` and metrics `8802` by default and listens on `127.0.0.1:8750`. Add `--help` to either module for alternate ports. `--cuda-memory` is optional. It creates a separate CUDA context and enables the CUDA free-memory field. Start from the same repository root and export the same variables in both terminals.
+
+```bash
+# Jetson, Docker alternative. Keep the Phase 7 service stopped or use free loopback ports.
+export EDGE_PROJECT="$PWD" EDGE_UID="$(id -u)" EDGE_GID="$(id -g)"
+export EDGE_TRITON="$PWD/artifacts/phase7/triton-2.49/tritonserver"
+docker compose -f deploy/phase7/compose.yaml -f deploy/phase8/compose.yaml \
+    up -d --pull never --wait
+```
+
+The overlay adds `--telemetry` to the edge service and starts a third service with the existing pinned image and NVIDIA runtime. `--pull never` uses the Phase 7 image already on the Jetson. The dashboard mounts the database directory read-write and the token and telemetry helpers read-only. The model control remains the existing loopback gateway. Use the same two `-f` arguments and any project name you used with `up` when inspecting logs or running `down`. [Phase 7 container prerequisites](../deploy/phase7/README.md)
+
+```bash
+# Local OpenSSH client, with a destination loaded from your private settings.
+ssh -N -o ExitOnForwardFailure=yes \
+    -L 127.0.0.1:8746:127.0.0.1:8746 \
+    -L 127.0.0.1:8750:127.0.0.1:8750 "$JETSON_TARGET"
+```
+
+Open `http://127.0.0.1:8750/` where the forward is listening. Keep the SSH process open. For WSL with existing Windows keys, run `scripts.edge_ssh_bridge` in two terminals with `--local-port 8746 --remote-port 8746` and `--local-port 8750 --remote-port 8750`. Both use the private `--ssh-target` value. When local ports differ between Windows and WSL, use the respective browser URL and simulator `--dashboard-port`.
+
+```bash
+# WSL. Select Speed-first in the browser and wait for Ready.
+p="$HOME/.venvs/vla-phase5/bin/python"
+export LIBERO_CONFIG_PATH="$HOME/.venvs/vla-phase5/libero-config"
+export HF_HUB_OFFLINE=1 MUJOCO_GL=glfw
+"$p" -m vla_jetson.libero_rollout --mode grpc --port 8746 \
+    --suite libero_object --task-id 0 --init-state 2 --seed 6501 \
+    --expect-denoising-steps 5 --expect-runtime trt-selective-graph-expert \
+    --execute-actions 4 --max-steps 280 --expect-power-mode 0 \
+    --dashboard-port 8750 --dashboard-token artifacts/phase8/token \
+    --output artifacts/phase8/object-demo
+```
+
+The rollout reuses the Phase 7 LIBERO Object case and refuses a different expected runtime or power mode. The output directory contains the simulator video, step trace and separate board samples. Open a screen recorder on the browser window during the run to capture real progress and hardware charts. A loopback tunnel timeout can omit dashboard updates while the rollout's local trace remains intact.
+
+```bash
+# Jetson. Run on an idle test device with a separate, unloaded Triton server.
+# The benchmark starts its own gateway and optional dashboard in each block.
+export HF_HUB_OFFLINE=1
+.venv-phase2/bin/python -m scripts.benchmark_phase8 \
+    --triton-port 18810 --triton-metrics-port 18812 \
+    --token-file "$EDGE_MONITOR_TOKEN" --output artifacts/phase8/abba-next
+PYTHONPATH="$PWD/artifacts/phase7/grpc-deps:$PWD/artifacts/phase6/onnx-deps" \
+    .venv-phase2/bin/python -m unittest discover -s tests -v
+```
+
+The benchmark requires the 12 archived Phase 6.5 input files, reference actions, and the same observed board mode. Set the `TRITON_HTTP_PORT` and `TRITON_METRICS_PORT` environment variables for the dedicated Triton process. Pick fresh output directories to retain every run. The Python test runner verifies application code without loading a model on the board. [Technical report and artifacts](PHASE8_MONITORING_REPORT.md)

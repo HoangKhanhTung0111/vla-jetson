@@ -1,0 +1,119 @@
+{
+  "switches": [
+    {
+      "sample_time": "2026-12-12T13:17:45.800179+00:00",
+      "switch": {
+        "profile": "memory",
+        "total_ms": 36773.900034,
+        "unload_ms": 3130.758759,
+        "load_ms": 33643.141275
+      }
+    },
+    {
+      "sample_time": "2026-12-12T13:18:27.802843+00:00",
+      "switch": {
+        "profile": "speed",
+        "total_ms": 38284.337834,
+        "unload_ms": 3129.691688,
+        "load_ms": 35154.646146
+      }
+    },
+    {
+      "sample_time": "2026-12-12T13:19:27.806408+00:00",
+      "switch": {
+        "profile": "unloaded",
+        "total_ms": 3229.085404,
+        "unload_ms": 3229.08502,
+        "load_ms": null
+      }
+    }
+  ],
+  "successful_rollout_snapshot": {
+    "time": 1797081559.8059022,
+    "board": {
+      "ram_used_mib": 7354,
+      "ram_total_mib": 15656,
+      "vdd_in_mw": 8373,
+      "gpu_temperature_c": 53.656,
+      "cpu_pct": 17.875,
+      "cpu_online": 8,
+      "gpu_pct": 0,
+      "gpu_mhz": 918.0,
+      "gpu_clocks_mhz": [],
+      "ram_available_bytes": 8475598848,
+      "cuda_free_bytes": 8470884352,
+      "cuda_total_bytes": 16416145408,
+      "cuda_sample_time": 1797081555.8028767,
+      "power_mode": "MAXN"
+    },
+    "gateway": {
+      "request_count": 80,
+      "request_errors": 0,
+      "error_rate_pct": 0.0,
+      "chunks_per_second": 0.6666666666666666,
+      "model_latency_ms": {
+        "count": 40,
+        "mean": 162.52909785,
+        "p50": 147.4459315,
+        "p95": 150.24310104999998,
+        "p99": 508.53150823999965
+      },
+      "gateway_latency_ms": {
+        "count": 40,
+        "mean": 173.85209845,
+        "p50": 158.17055649999998,
+        "p95": 162.22812185,
+        "p99": 529.3895065799995
+      },
+      "sample_cap": 1024,
+      "window_seconds": 60.0,
+      "switch_target": null,
+      "last_switch": {
+        "profile": "speed",
+        "total_ms": 38284.337834,
+        "unload_ms": 3129.691688,
+        "load_ms": 35154.646146
+      },
+      "profile": "speed",
+      "ready": true,
+      "backend": "triton-python",
+      "busy": false,
+      "episode_active": false,
+      "admission_queue_depth": 0,
+      "denoising_steps": 5,
+      "last_episode_cuda_peak_reserved_bytes": 1287651328,
+      "live": true
+    },
+    "triton": {
+      "live": true,
+      "success": 44.0,
+      "failure": 0.0,
+      "pending": 0.0,
+      "queue_us": 2035.0
+    },
+    "rollout": {
+      "progress": {
+        "task": "pick up the alphabet soup and place it in the basket",
+        "step": 151,
+        "limit": 280,
+        "status": "success",
+        "observed_at": 1797081557.9600067
+      },
+      "end_to_end_ms": {
+        "count": 38,
+        "mean": 468.45383949999996,
+        "p50": 454.79700249999996,
+        "p95": 553.0961175499999,
+        "p99": 735.2736538100006
+      },
+      "transport_residual_ms": {
+        "count": 38,
+        "mean": 309.7542405789474,
+        "p50": 295.6881175,
+        "p95": 395.3048385999999,
+        "p99": 577.2933276200006
+      },
+      "negative_residuals": 0
+    }
+  }
+}

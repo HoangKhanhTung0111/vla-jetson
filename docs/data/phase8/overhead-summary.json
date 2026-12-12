@@ -1,0 +1,674 @@
+{
+  "runs": [
+    {
+      "monitoring": false,
+      "replay_seconds": 100.48603090504184,
+      "dashboard": null,
+      "replay": {
+        "speed": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 147.64362925,
+              "p50_ms": 147.636962,
+              "p95_ms": 148.46307149999998,
+              "chunks_per_second": 6.773065692572035
+            },
+            "server_ms": {
+              "mean_ms": 153.38495241666666,
+              "p50_ms": 153.564147,
+              "p95_ms": 153.99824035,
+              "chunks_per_second": 6.519544350631756
+            },
+            "edge_service_ms": {
+              "mean_ms": 158.79403366666668,
+              "p50_ms": 158.9898925,
+              "p95_ms": 159.36964195,
+              "chunks_per_second": 6.2974658235532655
+            },
+            "rtt_ms": {
+              "mean_ms": 161.37679866666667,
+              "p50_ms": 161.54134499999998,
+              "p95_ms": 161.98214385,
+              "chunks_per_second": 6.196677640542116
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 5.40908125,
+              "p50_ms": 5.390800999999996,
+              "p95_ms": 5.6249571499999975,
+              "chunks_per_second": 184.87427971247428
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.582764999999997,
+              "p50_ms": 2.579756500000002,
+              "p95_ms": 2.7466483999999993,
+              "chunks_per_second": 387.181954223478
+            }
+          },
+          "observed_serial_chunks_per_second": 6.15404913963416,
+          "mean_torch_chunk_mae": 0.006215226957006269,
+          "worst_torch_first_action_mae": 0.019582441209682395,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 35078.912184,
+          "load_or_switch_peak_board_ram_mib": 7172,
+          "steady_peak_board_ram_mib": 7151,
+          "peak_steady_gpu_temperature_c": 56.812,
+          "steady_torch_allocated_bytes": 1260099072,
+          "steady_torch_reserved_bytes": 1287651328,
+          "worker_process_lifetime_peak_rss_bytes": 4859187200,
+          "board_energy_estimate": {
+            "estimated_board_joules": 35.547238346281496,
+            "estimated_joules_per_chunk": 2.9622698621901247,
+            "interior_coverage_fraction": 0.9318606314584384,
+            "max_gap_ms": 119.03059
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "memory": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 1546.66828575,
+              "p50_ms": 1548.2162724999998,
+              "p95_ms": 1551.8558931,
+              "chunks_per_second": 0.6465510473146391
+            },
+            "server_ms": {
+              "mean_ms": 1551.76161375,
+              "p50_ms": 1553.3537545,
+              "p95_ms": 1556.87865875,
+              "chunks_per_second": 0.6444288807888421
+            },
+            "edge_service_ms": {
+              "mean_ms": 1555.9543385,
+              "p50_ms": 1557.573155,
+              "p95_ms": 1561.0274877,
+              "chunks_per_second": 0.6426923819397159
+            },
+            "rtt_ms": {
+              "mean_ms": 1558.59255575,
+              "p50_ms": 1560.2528395,
+              "p95_ms": 1563.6304088000002,
+              "chunks_per_second": 0.6416045016452658
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 4.192724749999987,
+              "p50_ms": 4.156747999999993,
+              "p95_ms": 4.442766399999971,
+              "chunks_per_second": 238.50838288394752
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.6382172500000443,
+              "p50_ms": 2.6465110000000323,
+              "p95_ms": 2.7237037500000043,
+              "chunks_per_second": 379.0438410634997
+            }
+          },
+          "observed_serial_chunks_per_second": 0.6411347686020037,
+          "mean_torch_chunk_mae": 0.0,
+          "worst_torch_first_action_mae": 0.0,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 36848.620595,
+          "load_or_switch_peak_board_ram_mib": 7149,
+          "steady_peak_board_ram_mib": 5965,
+          "peak_steady_gpu_temperature_c": 56.531,
+          "steady_torch_allocated_bytes": 1270416896,
+          "steady_torch_reserved_bytes": 1675624448,
+          "worker_process_lifetime_peak_rss_bytes": 4863160320,
+          "board_energy_estimate": {
+            "estimated_board_joules": 211.9046242291205,
+            "estimated_joules_per_chunk": 17.65871868576004,
+            "interior_coverage_fraction": 0.9908466687739216,
+            "max_gap_ms": 118.507112
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "session": {
+          "warmups": 2,
+          "repeats": 1,
+          "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+          "final_unload_ms": 3034.204102,
+          "gateway_rss_after_unload_bytes": 46313472
+        }
+      }
+    },
+    {
+      "monitoring": true,
+      "replay_seconds": 101.38251434703125,
+      "dashboard": {
+        "successful_polls": 51,
+        "poll_errors": 0,
+        "rss_bytes": 119361536,
+        "mean_process_cpu_pct": 0.28604538156090026
+      },
+      "replay": {
+        "speed": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 147.6326085,
+              "p50_ms": 147.164403,
+              "p95_ms": 150.07247335,
+              "chunks_per_second": 6.773571300814616
+            },
+            "server_ms": {
+              "mean_ms": 153.20595258333333,
+              "p50_ms": 152.769689,
+              "p95_ms": 155.59845099999998,
+              "chunks_per_second": 6.527161530855467
+            },
+            "edge_service_ms": {
+              "mean_ms": 158.46470908333333,
+              "p50_ms": 158.12645700000002,
+              "p95_ms": 160.9797297,
+              "chunks_per_second": 6.310553345187543
+            },
+            "rtt_ms": {
+              "mean_ms": 161.07615191666667,
+              "p50_ms": 160.67462749999999,
+              "p95_ms": 163.56144669999998,
+              "chunks_per_second": 6.2082436667431296
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 5.2587565,
+              "p50_ms": 5.229435500000008,
+              "p95_ms": 5.4419155,
+              "chunks_per_second": 190.1590233356498
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.611442833333333,
+              "p50_ms": 2.6065735000000103,
+              "p95_ms": 2.6978715499999995,
+              "chunks_per_second": 382.9300749898349
+            }
+          },
+          "observed_serial_chunks_per_second": 6.164191297984022,
+          "mean_torch_chunk_mae": 0.006215226957006269,
+          "worst_torch_first_action_mae": 0.019582441209682395,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 35067.295233,
+          "load_or_switch_peak_board_ram_mib": 7193,
+          "steady_peak_board_ram_mib": 7168,
+          "peak_steady_gpu_temperature_c": 57.531,
+          "steady_torch_allocated_bytes": 1260099072,
+          "steady_torch_reserved_bytes": 1287651328,
+          "worker_process_lifetime_peak_rss_bytes": 4862971904,
+          "board_energy_estimate": {
+            "estimated_board_joules": 35.530079737864,
+            "estimated_joules_per_chunk": 2.960839978155333,
+            "interior_coverage_fraction": 0.9327219521970828,
+            "max_gap_ms": 121.760448
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "memory": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 1588.2183009166665,
+              "p50_ms": 1590.3275844999998,
+              "p95_ms": 1595.7758159,
+              "chunks_per_second": 0.6296363663753487
+            },
+            "server_ms": {
+              "mean_ms": 1593.3162334166666,
+              "p50_ms": 1595.0919979999999,
+              "p95_ms": 1600.8820646,
+              "chunks_per_second": 0.6276217985023761
+            },
+            "edge_service_ms": {
+              "mean_ms": 1597.4977575,
+              "p50_ms": 1599.3245075,
+              "p95_ms": 1605.0375134,
+              "chunks_per_second": 0.6259789694884752
+            },
+            "rtt_ms": {
+              "mean_ms": 1600.1193899166667,
+              "p50_ms": 1601.8784705,
+              "p95_ms": 1607.6877037499999,
+              "chunks_per_second": 0.6249533667935112
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 4.181524083333367,
+              "p50_ms": 4.162955499999953,
+              "p95_ms": 4.274435800000015,
+              "chunks_per_second": 239.14725350639006
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.621632416666652,
+              "p50_ms": 2.626125000000002,
+              "p95_ms": 2.7061304999999494,
+              "chunks_per_second": 381.4417283073872
+            }
+          },
+          "observed_serial_chunks_per_second": 0.6245173900376263,
+          "mean_torch_chunk_mae": 0.0,
+          "worst_torch_first_action_mae": 0.0,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 36955.61339,
+          "load_or_switch_peak_board_ram_mib": 7167,
+          "steady_peak_board_ram_mib": 6088,
+          "peak_steady_gpu_temperature_c": 56.968,
+          "steady_torch_allocated_bytes": 1270416896,
+          "steady_torch_reserved_bytes": 1675624448,
+          "worker_process_lifetime_peak_rss_bytes": 4865339392,
+          "board_energy_estimate": {
+            "estimated_board_joules": 217.143192798563,
+            "estimated_joules_per_chunk": 18.095266066546916,
+            "interior_coverage_fraction": 0.9929023642338443,
+            "max_gap_ms": 119.15899
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "session": {
+          "warmups": 2,
+          "repeats": 1,
+          "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+          "final_unload_ms": 3235.733876,
+          "gateway_rss_after_unload_bytes": 48062464
+        }
+      }
+    },
+    {
+      "monitoring": true,
+      "replay_seconds": 100.62005932000466,
+      "dashboard": {
+        "successful_polls": 51,
+        "poll_errors": 0,
+        "rss_bytes": 117301248,
+        "mean_process_cpu_pct": 0.2782745328240252
+      },
+      "replay": {
+        "speed": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 148.39055224999998,
+              "p50_ms": 148.130449,
+              "p95_ms": 149.8789851,
+              "chunks_per_second": 6.738973504965846
+            },
+            "server_ms": {
+              "mean_ms": 153.9895845,
+              "p50_ms": 153.8002165,
+              "p95_ms": 155.46337305,
+              "chunks_per_second": 6.493945699295007
+            },
+            "edge_service_ms": {
+              "mean_ms": 159.24282291666665,
+              "p50_ms": 159.1221665,
+              "p95_ms": 160.75338994999998,
+              "chunks_per_second": 6.279717865359055
+            },
+            "rtt_ms": {
+              "mean_ms": 161.91392841666666,
+              "p50_ms": 161.71109,
+              "p95_ms": 163.46923715,
+              "chunks_per_second": 6.176120916704685
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 5.253238416666666,
+              "p50_ms": 5.253563999999997,
+              "p95_ms": 5.3982765999999955,
+              "chunks_per_second": 190.3587693311908
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.671105500000003,
+              "p50_ms": 2.6478230000000025,
+              "p95_ms": 2.8635200000000154,
+              "chunks_per_second": 374.3768263739485
+            }
+          },
+          "observed_serial_chunks_per_second": 6.131161196989298,
+          "mean_torch_chunk_mae": 0.006215226957006269,
+          "worst_torch_first_action_mae": 0.019582441209682395,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 35009.835283,
+          "load_or_switch_peak_board_ram_mib": 7227,
+          "steady_peak_board_ram_mib": 7191,
+          "peak_steady_gpu_temperature_c": 58.031,
+          "steady_torch_allocated_bytes": 1260099072,
+          "steady_torch_reserved_bytes": 1287651328,
+          "worker_process_lifetime_peak_rss_bytes": 4861816832,
+          "board_energy_estimate": {
+            "estimated_board_joules": 35.6400210016445,
+            "estimated_joules_per_chunk": 2.9700017501370417,
+            "interior_coverage_fraction": 0.9266279228780772,
+            "max_gap_ms": 119.833307
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "memory": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 1575.53489575,
+              "p50_ms": 1574.3810134999999,
+              "p95_ms": 1588.7584645499999,
+              "chunks_per_second": 0.6347050786989844
+            },
+            "server_ms": {
+              "mean_ms": 1580.694539,
+              "p50_ms": 1579.575791,
+              "p95_ms": 1593.717336,
+              "chunks_per_second": 0.6326332984187022
+            },
+            "edge_service_ms": {
+              "mean_ms": 1584.9100048333335,
+              "p50_ms": 1583.734282,
+              "p95_ms": 1597.90416665,
+              "chunks_per_second": 0.6309506514252577
+            },
+            "rtt_ms": {
+              "mean_ms": 1587.5726516666666,
+              "p50_ms": 1586.3920090000001,
+              "p95_ms": 1600.66837985,
+              "chunks_per_second": 0.629892432922789
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 4.215465833333345,
+              "p50_ms": 4.216172499999971,
+              "p95_ms": 4.306818649999945,
+              "chunks_per_second": 237.22170681413357
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.6626468333333264,
+              "p50_ms": 2.678352000000018,
+              "p95_ms": 2.7914876999998457,
+              "chunks_per_second": 375.5661424869161
+            }
+          },
+          "observed_serial_chunks_per_second": 0.6294353242738342,
+          "mean_torch_chunk_mae": 0.0,
+          "worst_torch_first_action_mae": 0.0,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 36539.093247,
+          "load_or_switch_peak_board_ram_mib": 7188,
+          "steady_peak_board_ram_mib": 6096,
+          "peak_steady_gpu_temperature_c": 56.843,
+          "steady_torch_allocated_bytes": 1270416896,
+          "steady_torch_reserved_bytes": 1675624448,
+          "worker_process_lifetime_peak_rss_bytes": 4871360512,
+          "board_energy_estimate": {
+            "estimated_board_joules": 216.365857187329,
+            "estimated_joules_per_chunk": 18.030488098944083,
+            "interior_coverage_fraction": 0.9896188897348479,
+            "max_gap_ms": 119.072512
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "session": {
+          "warmups": 2,
+          "repeats": 1,
+          "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+          "final_unload_ms": 3135.489191,
+          "gateway_rss_after_unload_bytes": 46288896
+        }
+      }
+    },
+    {
+      "monitoring": false,
+      "replay_seconds": 100.51951608003583,
+      "dashboard": null,
+      "replay": {
+        "speed": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 147.61030408333335,
+              "p50_ms": 147.4586245,
+              "p95_ms": 148.42582295,
+              "chunks_per_second": 6.774594810369407
+            },
+            "server_ms": {
+              "mean_ms": 153.34925475,
+              "p50_ms": 152.776046,
+              "p95_ms": 155.4818827,
+              "chunks_per_second": 6.521062013834143
+            },
+            "edge_service_ms": {
+              "mean_ms": 158.55977641666666,
+              "p50_ms": 158.018056,
+              "p95_ms": 160.5919007,
+              "chunks_per_second": 6.306769740720239
+            },
+            "rtt_ms": {
+              "mean_ms": 161.26211216666667,
+              "p50_ms": 160.73602449999998,
+              "p95_ms": 163.24467825,
+              "chunks_per_second": 6.201084598014479
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 5.210521666666668,
+              "p50_ms": 5.224138500000009,
+              "p95_ms": 5.3026620499999835,
+              "chunks_per_second": 191.9193631603745
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.702335750000001,
+              "p50_ms": 2.707056499999993,
+              "p95_ms": 2.784127250000009,
+              "chunks_per_second": 370.05024264656964
+            }
+          },
+          "observed_serial_chunks_per_second": 6.159187682516075,
+          "mean_torch_chunk_mae": 0.006215226957006269,
+          "worst_torch_first_action_mae": 0.019582441209682395,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 34971.046775,
+          "load_or_switch_peak_board_ram_mib": 7137,
+          "steady_peak_board_ram_mib": 7170,
+          "peak_steady_gpu_temperature_c": 58.0,
+          "steady_torch_allocated_bytes": 1260099072,
+          "steady_torch_reserved_bytes": 1287651328,
+          "worker_process_lifetime_peak_rss_bytes": 4864729088,
+          "board_energy_estimate": {
+            "estimated_board_joules": 35.647441222924,
+            "estimated_joules_per_chunk": 2.9706201019103333,
+            "interior_coverage_fraction": 0.9298336618824541,
+            "max_gap_ms": 118.881589
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "memory": {
+          "summary": {
+            "inference_ms": {
+              "mean_ms": 1579.7320346666666,
+              "p50_ms": 1579.898466,
+              "p95_ms": 1585.2605529,
+              "chunks_per_second": 0.6330187513169006
+            },
+            "server_ms": {
+              "mean_ms": 1584.8378411666667,
+              "p50_ms": 1585.1040305000001,
+              "p95_ms": 1590.62015215,
+              "chunks_per_second": 0.630979380997022
+            },
+            "edge_service_ms": {
+              "mean_ms": 1589.0542108333334,
+              "p50_ms": 1589.310731,
+              "p95_ms": 1594.86642265,
+              "chunks_per_second": 0.6293051509398028
+            },
+            "rtt_ms": {
+              "mean_ms": 1591.7082011666666,
+              "p50_ms": 1591.9784705,
+              "p95_ms": 1597.4357787,
+              "chunks_per_second": 0.6282558569887589
+            },
+            "service_minus_policy_ms": {
+              "mean_ms": 4.216369666666708,
+              "p50_ms": 4.21902,
+              "p95_ms": 4.3068784499999655,
+              "chunks_per_second": 237.17085527525856
+            },
+            "rtt_minus_service_ms": {
+              "mean_ms": 2.6539903333332595,
+              "p50_ms": 2.657551000000012,
+              "p95_ms": 2.7624270499999284,
+              "chunks_per_second": 376.7911237054347
+            }
+          },
+          "observed_serial_chunks_per_second": 0.6278069079438997,
+          "mean_torch_chunk_mae": 0.0,
+          "worst_torch_first_action_mae": 0.0,
+          "worst_same_profile_max_abs": 0.0,
+          "passes_frozen_quality_gate": true,
+          "backend": "triton-python",
+          "switch_ms": 36484.327502,
+          "load_or_switch_peak_board_ram_mib": 7169,
+          "steady_peak_board_ram_mib": 5990,
+          "peak_steady_gpu_temperature_c": 57.437,
+          "steady_torch_allocated_bytes": 1270416896,
+          "steady_torch_reserved_bytes": 1675624448,
+          "worker_process_lifetime_peak_rss_bytes": 4865626112,
+          "board_energy_estimate": {
+            "estimated_board_joules": 216.37749018476052,
+            "estimated_joules_per_chunk": 18.03145751539671,
+            "interior_coverage_fraction": 0.9925760112421534,
+            "max_gap_ms": 119.231516
+          },
+          "measurements": 12,
+          "bitwise_fp32_match": true
+        },
+        "session": {
+          "warmups": 2,
+          "repeats": 1,
+          "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+          "final_unload_ms": 3034.37501,
+          "gateway_rss_after_unload_bytes": 48111616
+        }
+      }
+    }
+  ],
+  "comparison": {
+    "speed": {
+      "off": {
+        "inference_ms": {
+          "count": 24,
+          "mean": 147.62696666666668,
+          "p50": 147.5341045,
+          "p95": 148.5380435,
+          "p99": 148.79892900000002
+        },
+        "edge_service_ms": {
+          "count": 24,
+          "mean": 158.67690504166669,
+          "p50": 158.7751825,
+          "p95": 159.41731034999998,
+          "p99": 161.5517389
+        },
+        "rtt_ms": {
+          "count": 24,
+          "mean": 161.31945541666667,
+          "p50": 161.435669,
+          "p95": 162.03755705,
+          "p99": 164.24205931
+        },
+        "peak_board_ram_mib": 7170,
+        "peak_gpu_temp_c": 58.0,
+        "mean_j_per_chunk": 2.9664449820502288,
+        "mean_serial_chunks_per_second": 6.156618411075117
+      },
+      "on": {
+        "inference_ms": {
+          "count": 24,
+          "mean": 148.011580375,
+          "p50": 147.7213165,
+          "p95": 150.3351523,
+          "p99": 151.94556522000002
+        },
+        "edge_service_ms": {
+          "count": 24,
+          "mean": 158.85376599999998,
+          "p50": 158.4544665,
+          "p95": 161.16242634999998,
+          "p99": 162.79481329
+        },
+        "rtt_ms": {
+          "count": 24,
+          "mean": 161.49504016666666,
+          "p50": 161.1457935,
+          "p95": 163.94081595,
+          "p99": 165.43481615
+        },
+        "peak_board_ram_mib": 7191,
+        "peak_gpu_temp_c": 58.031,
+        "mean_j_per_chunk": 2.9654208641461874,
+        "mean_serial_chunks_per_second": 6.14767624748666
+      },
+      "mean_rtt_delta_pct": 0.10884288540800036
+    },
+    "memory": {
+      "off": {
+        "inference_ms": {
+          "count": 24,
+          "mean": 1563.2001602083335,
+          "p50": 1560.3450699999999,
+          "p95": 1584.49175235,
+          "p99": 1585.51018554
+        },
+        "edge_service_ms": {
+          "count": 24,
+          "mean": 1572.5042746666668,
+          "p50": 1569.6661785000001,
+          "p95": 1593.9734521,
+          "p99": 1595.10343929
+        },
+        "rtt_ms": {
+          "count": 24,
+          "mean": 1575.1503784583335,
+          "p50": 1572.3133295,
+          "p95": 1596.68640945,
+          "p99": 1597.56158542
+        },
+        "peak_board_ram_mib": 5990,
+        "peak_gpu_temp_c": 57.437,
+        "mean_j_per_chunk": 17.845088100578373,
+        "mean_serial_chunks_per_second": 0.6344708382729517
+      },
+      "on": {
+        "inference_ms": {
+          "count": 24,
+          "mean": 1581.8765983333333,
+          "p50": 1580.6877825,
+          "p95": 1595.84824635,
+          "p99": 1596.66969447
+        },
+        "edge_service_ms": {
+          "count": 24,
+          "mean": 1591.2038811666669,
+          "p50": 1589.8722465,
+          "p95": 1604.9988988,
+          "p99": 1605.8863730799999
+        },
+        "rtt_ms": {
+          "count": 24,
+          "mean": 1593.8460207916667,
+          "p50": 1592.4636515,
+          "p95": 1607.72918485,
+          "p99": 1608.58198698
+        },
+        "peak_board_ram_mib": 6096,
+        "peak_gpu_temp_c": 56.968,
+        "mean_j_per_chunk": 18.0628770827455,
+        "mean_serial_chunks_per_second": 0.6269763571557303
+      },
+      "mean_rtt_delta_pct": 1.1869115856500745
+    }
+  }
+}

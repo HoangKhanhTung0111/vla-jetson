@@ -139,7 +139,14 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     overlap = getattr(args, "async_prefetch", False)
     scheduler = ActionChunks(backend, args.execute_actions, overlap)
     limit = min(args.max_steps or contract["horizon"], contract["horizon"])
+    publisher = None
+    if getattr(args, "dashboard_port", None):
+        from .dashboard_client import RolloutPublisher
+
+        publisher = RolloutPublisher(args.dashboard_port, args.dashboard_token, task, limit)
     backend.start_episode()
+    if publisher:
+        cleanup.enter_context(publisher)
     began = perf_counter_ns()
     try:
         for step in range(limit):
@@ -164,6 +171,8 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
             details.write(json_bytes(row) + b"\n")
             details.flush()
             rows.append(row)
+            if publisher:
+                publisher.note(step + 1, prediction_row)
             obs = next_obs
             if success or terminated or truncated:
                 break
@@ -210,6 +219,8 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
         "latencies": durations, "policy": {key: value for key, value in readings.items() if key != "tegrastats"},
     }
     write_json(args.output / "episode.json", result)
+    if publisher:
+        publisher.finish(result["success"])
     print(f"{result['stop_reason']} after {len(rows)} simulator steps, wall {wall_seconds:.2f}s", flush=True)
 
 
@@ -234,6 +245,8 @@ def main():
     parser.add_argument("--ssh-target", help="OpenSSH target for a direct -W tunnel to the Jetson loopback service")
     parser.add_argument("--ssh-executable", default="ssh")
     parser.add_argument("--async-prefetch", action="store_true")
+    parser.add_argument("--dashboard-port", type=int, help="Forwarded loopback port for live rollout telemetry")
+    parser.add_argument("--dashboard-token", type=Path, help="Dashboard token file")
     args = parser.parse_args()
     if args.capture_every < 0:
         parser.error("--capture-every must be nonnegative")
@@ -243,6 +256,10 @@ def main():
         parser.error("Async prefetch requires gRPC and an execution horizon from 2 to 49")
     if args.mode == "grpc" and args.ssh_target:
         parser.error("Forward the gRPC loopback port with OpenSSH or the WSL bridge first")
+    if (args.dashboard_port is None) != (args.dashboard_token is None):
+        parser.error("Set both --dashboard-port and --dashboard-token")
+    if args.dashboard_port is not None and (args.mode != "grpc" or not 1 <= args.dashboard_port <= 65535):
+        parser.error("Rollout telemetry requires gRPC and a valid dashboard port")
 
     import fcntl
     import torch

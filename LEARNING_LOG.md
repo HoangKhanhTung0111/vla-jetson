@@ -155,6 +155,18 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Docker verification** — The pinned JetPack image needed isolated linker libraries and read-only mounts for the Jetson telemetry tools. The same board reported MAXN 0 in the container. The two Compose switching runs returned 48 bitwise-matched predictions. The speed-first Docker rollout then completed the same Object task in 151 steps with every executed action identical to the native reference.
 
+## Phase 8 live monitoring and model management
+
+**Shared memory and latency boundaries.** The board RAM and CUDA driver values overlap on Orin. I kept them as separate readings. Triton pending requests describe its own scheduler, while the gateway rejects requests immediately when its slot is occupied. The browser reports client RTT and the residual after subtracting gateway time. The residual includes more than network transit.
+
+**Live validation.** The browser loaded Memory-first, switched to Speed-first and unloaded the model after LIBERO completed. At seed 6501, the Object task succeeded in 151 steps, with all 38 full predicted chunks identical to the previous phase. The dashboard showed actual samples, including 99% GPU utilization during a sampled burst. [Dashboard demo](docs/media/phase8-demo.mp4) · [Simulator video](docs/media/phase8-libero.mp4)
+
+**Private forwarding.** The initial Windows route timed out. I used the existing WSL Tailscale connection through the same SSH authentication. Reusing the simulator's HTTP connection reduced relay churn. A transient timeout remained, and the final stored browser state showed success and contained all 38 RTT samples. [Technical report](docs/PHASE8_MONITORING_REPORT.md) · [Walkthrough](docs/learning/PHASE8_MONITORING_WALKTHROUGH.md)
+
+**Overhead.** The off–on–on–off replay held the request inputs, action noise and board power mode fixed. All 96 action chunks matched their references byte for byte. Mean loopback latency increased by 0.11% on Speed-first and 1.19% on Memory-first. The collector used about 112–114 MiB resident memory and less than 0.3% of one CPU core during the two on blocks. [Per-block and combined results](docs/data/phase8/overhead-summary.json)
+
+**Compose and access.** The container reused the approved image with the NVIDIA runtime and read-only board utility mounts. The authenticated dashboard loaded Speed-first and recorded a 12-chunk replay with bitwise-matched output. Anonymous and cross-origin switch attempts were rejected. All 74 Python tests passed on the Jetson. [Compose evidence](docs/data/phase8/compose-validation.json)
+
 ## Entry template
 
 - **Date and machine**
