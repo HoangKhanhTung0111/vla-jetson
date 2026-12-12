@@ -2,6 +2,8 @@
 
 This project asks which model and runtime optimizations improve vision-language-action inference on a physical **NVIDIA Jetson Orin NX 16GB**. It follows SmolVLA from an offline SO-100 baseline through quantization and low-rank experiments, then deploys a separate LIBERO policy in closed-loop simulation with a gRPC service and live monitoring.
 
+**[Open the public portfolio demo ↗](https://hoangkhanhtung0111.github.io/vla-jetson/)** · Read-only replay with actual LIBERO footage, recorded Jetson telemetry, and benchmark comparisons. No login or Jetson required.
+
 - **6.60× FP16 model speedup** on 12 matched LIBERO inputs. PyTorch averaged 1,492.88 ms per chunk and TensorRT FP16 averaged 226.17 ms. [Phase 6 results](docs/PHASE6_TENSORRT_REPORT.md#matched-jetson-validation) · [Timing evidence](docs/data/phase9/libero.json)
 - **146.66 ms per chunk** for the fastest validated LIBERO configuration in the repeated Phase 6.5 study. It combines selective native W8A8, an expert CUDA Graph, and five denoising updates. The matching TensorRT FP16 graph and schedule measured 148.87 ms by the same estimator. [Phase 6.5 results](docs/PHASE6_5_PARETO_REPORT.md#repeated-jetson-timing-results) · [Pareto data](docs/data/phase65-final.json)
 - **Packed INT4 cut the SO-100 archive by 56.2%** while making inference slower. Profiling isolated the dense weight reconstruction and extra kernel launches. This result motivated the separate runtime experiments. [Phase 3 results](docs/PHASE3_PTQ_REPORT.md#runtime-and-model-storage) · [Phase 3.5 traces](docs/PHASE3_5_HARDWARE_REPORT.md#diagnosing-the-regression)

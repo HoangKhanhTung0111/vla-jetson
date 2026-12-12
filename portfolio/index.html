@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Recorded SmolVLA robotics rollout, Jetson metrics, and matched benchmark results.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>SmolVLA Edge Replay · Jetson Orin NX</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="replay.css">
+  <script src="replay.js" defer></script>
+</head>
+<body>
+  <header>
+    <a href="#replay" class="brand"><span class="mark" aria-hidden="true">◇</span>JETSON <strong>EDGE</strong></a>
+    <nav aria-label="Portfolio sections">
+      <a href="#replay">Replay</a><a href="#benchmarks">Benchmarks</a><a href="#architecture">Architecture</a>
+      <a class="source" href="https://github.com/HoangKhanhTung0111/vla-jetson">GitHub ↗</a>
+    </nav>
+  </header>
+  <main id="replay">
+    <div class="intro">
+      <div>
+        <p class="context">NVIDIA JETSON ORIN NX 16GB</p>
+        <h1>SmolVLA edge replay</h1>
+        <p class="lead">A LIBERO robot rollout driven by SmolVLA on a physical Jetson. Explore the recording and its captured metrics.</p>
+      </div>
+      <div class="replay-badge"><span class="pill ok"><i class="green"></i> Recorded replay</span><small>Read-only · No login or device required</small></div>
+    </div>
+
+    <div class="tiles" aria-label="Recorded episode metrics">
+      <article><p>Task outcome</p><strong id="outcome">—</strong><small id="steps-summary">Simulator steps</small></article>
+      <article><p>Wall-clock duration</p><strong id="wall">—</strong><small>WSL simulator clock</small></article>
+      <article><p>Mean model latency</p><strong id="model-mean">—</strong><small id="model-context">Speed-first on Jetson</small></article>
+      <article><p>Mean client RTT</p><strong id="rtt-mean">—</strong><small>End-to-end prediction RPC</small></article>
+    </div>
+    <noscript><p class="detail">JavaScript enables synchronized charts. The rollout video and architecture are available below.</p></noscript>
+    <p id="load-error" role="status" class="detail" hidden>Recorded metrics could not be loaded. The video is still available.</p>
+
+    <div class="workspace replay-layout">
+      <section class="panel" aria-labelledby="rollout-heading">
+        <div class="panel-head"><h2 id="rollout-heading">LIBERO Object · Recorded rollout</h2><span class="pill">Speed-first</span></div>
+        <p class="detail" id="task">Pick up the alphabet soup and place it in the basket</p>
+        <figure class="rollout-video">
+          <video id="rollout-video" controls playsinline preload="metadata" poster="assets/rollout-poster.jpg" aria-label="Recorded LIBERO rollout, agent and wrist cameras">
+            <source src="assets/phase8-libero.mp4" type="video/mp4">
+            <a href="assets/phase8-libero.mp4">Download the rollout video</a>
+          </video>
+          <figcaption><span>Agent camera</span><span>Wrist camera</span></figcaption>
+        </figure>
+        <div class="progress"><progress id="step-progress" aria-label="Recorded rollout progress" value="0" max="1"></progress><span id="rollout-steps">0 steps</span></div>
+        <p id="run-config" class="detail">Video plays at simulator speed. Charts follow the replay position.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="board-heading">
+        <div class="panel-head"><h2 id="board-heading">Recorded Jetson telemetry</h2><span class="pill" id="board-time">Jetson clock</span></div>
+        <dl class="grid-stats sensor-stats">
+          <div><dt>GPU utilization</dt><dd id="gpu">—</dd></div><div><dt>CPU utilization</dt><dd id="cpu">—</dd></div>
+          <div><dt>Board input power</dt><dd id="power">—</dd></div><div><dt>GPU temperature</dt><dd id="temperature">—</dd></div>
+          <div><dt>Shared RAM used</dt><dd id="ram">—</dd></div><div><dt>Recorded power mode</dt><dd>MAXN 0</dd></div>
+        </dl>
+        <div class="legend chart-legend"><span><i class="green"></i>GPU</span><span><i class="blue"></i>CPU</span><span><i class="amber"></i>Board power</span></div>
+        <canvas id="utilization" class="trace" role="img" aria-label="Recorded CPU and GPU utilization by Jetson elapsed time"></canvas>
+        <canvas id="power-trace" class="trace power-trace" role="img" aria-label="Recorded input power by Jetson elapsed time"></canvas>
+        <p class="detail sensor-note">Camera and Jetson samples use separate clocks. The replay aligns their relative progress.</p>
+      </section>
+    </div>
+
+    <section class="panel section" aria-labelledby="latency-heading">
+      <div class="panel-head"><h2 id="latency-heading">Recorded prediction latency</h2><div class="legend"><span><i class="green"></i>Model</span><span><i class="blue"></i>Client RTT</span></div></div>
+      <canvas id="latency-trace" class="trace latency-trace" role="img" aria-label="Model latency and client round-trip time for recorded action chunks"></canvas>
+      <p class="detail sensor-note">Horizontal axis uses WSL wall time. Each sample represents a predicted action chunk.</p>
+    </section>
+
+    <section id="benchmarks" class="panel section" aria-labelledby="benchmark-heading">
+      <div class="panel-head"><h2 id="benchmark-heading">LIBERO deployment trade-offs</h2><span class="pill">Matched benchmarks</span></div>
+      <p class="detail">Separate Phase 6.5 runs on the same board. Latency uses the median of three round means. Task outcomes cover four matched held-out episodes per row.</p>
+      <div class="table-scroll">
+        <table><thead><tr><th scope="col">Configuration</th><th scope="col">Model ms/chunk</th><th scope="col">Steady CUDA GiB</th><th scope="col">Est. board J/chunk</th><th scope="col">Successes</th></tr></thead><tbody id="benchmark-rows"></tbody></table>
+      </div>
+      <details class="pareto"><summary>View the measured Pareto plots</summary><img src="assets/phase65-pareto.svg" loading="lazy" alt="Measured Phase 6.5 Pareto plots for memory, action drift, task success and energy"></details>
+      <a class="reference" href="https://github.com/HoangKhanhTung0111/vla-jetson/blob/main/docs/PHASE6_5_PARETO_REPORT.md">Benchmark methodology and evidence ↗</a>
+    </section>
+
+    <section id="architecture" class="panel section" aria-labelledby="architecture-heading">
+      <div class="panel-head"><h2 id="architecture-heading">Architecture of the recorded system</h2><span class="pill">Reference diagram</span></div>
+      <div class="architecture-scroll"><img src="assets/architecture.svg" loading="lazy" alt="Local LIBERO simulator sends observations to a Jetson gRPC gateway and Triton. The Jetson monitor collects hardware, gateway, and rollout measurements in SQLite for the local browser."></div>
+    </section>
+
+    <section class="section" aria-labelledby="recordings-heading">
+      <h2 id="recordings-heading">More recordings</h2>
+      <div class="workspace recordings">
+        <article class="panel"><h3>Original remote FP16 rollout</h3><img src="assets/phase5-libero-jetson.gif" loading="lazy" alt="Recorded Jetson FP16 Object trial, agent and wrist cameras"><small>Phase 5 · Separate Panda simulation trial</small></article>
+        <article class="panel"><h3>Dashboard time-lapse</h3><video controls playsinline preload="none" aria-label="Recorded dashboard time-lapse"><source src="assets/phase8-demo.mp4" type="video/mp4"></video><small>Phase 8 · Captured during the recorded rollout</small></article>
+      </div>
+    </section>
+
+    <footer><span>Measurements captured on the physical Jetson.</span><a class="reference" href="https://github.com/HoangKhanhTung0111/vla-jetson/blob/main/docs/PHASE8_MONITORING_REPORT.md">Rollout evidence ↗</a></footer>
+  </main>
+</body>
+</html>

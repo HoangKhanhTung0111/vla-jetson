@@ -1,0 +1,30 @@
+digraph rollout {
+  graph [rankdir=LR, bgcolor=transparent, pad=0.15, nodesep=0.26, ranksep=0.42, fontname="DejaVu Sans", fontcolor="#edf5f3"];
+  node [shape=box, style="filled,rounded", fillcolor="#202a2d", color="#3b5154", fontname="DejaVu Sans", fontcolor="#edf5f3", fontsize=11, margin="0.13,0.09"];
+  edge [color="#82e2ba", fontcolor="#a7b5bc", fontname="DejaVu Sans", fontsize=9, arrowsize=0.65];
+  subgraph cluster_pc {
+    label="LOCAL PC"; color="#3b5154"; style=rounded; margin=14;
+    lab [label="LIBERO and MuJoCo\nin WSL"];
+    browser [label="Browser dashboard"];
+  }
+  subgraph cluster_jetson {
+    label="JETSON ORIN NX"; color="#3b5154"; style=rounded; margin=14;
+    gateway [label="gRPC inference\ngateway"];
+    triton [label="Triton model\nrepository"];
+    fast [label="Speed-first\nTensorRT worker"];
+    small [label="Memory-first\nPyTorch worker"];
+    monitor [label="Python monitor"];
+    stats [label="tegrastats, CUDA\nand Triton metrics"];
+    history [label="SQLite history", shape=cylinder];
+    gateway -> triton [dir=both];
+    triton -> fast;
+    triton -> small;
+    monitor -> gateway [dir=both, constraint=false];
+    stats -> monitor [constraint=false];
+    monitor -> history [color="#8eafff"];
+    {rank=same; gateway; monitor; stats;}
+  }
+  lab -> gateway [dir=both, label="Observations and\naction chunks over SSH"];
+  lab -> monitor [label="Rollout progress", color="#8eafff", constraint=false];
+  browser -> monitor [dir=both, label="SSH-forwarded\nHTTP"];
+}
