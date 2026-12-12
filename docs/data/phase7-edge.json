@@ -1,0 +1,497 @@
+{
+  "offline": {
+    "speed": {
+      "summary": {
+        "inference_ms": {
+          "mean_ms": 149.69421866666667,
+          "p50_ms": 149.4923955,
+          "p95_ms": 151.63824005,
+          "chunks_per_second": 6.680284709102638
+        },
+        "server_ms": {
+          "mean_ms": 155.60266916666666,
+          "p50_ms": 155.0546535,
+          "p95_ms": 158.74744520000002,
+          "chunks_per_second": 6.426624976007936
+        },
+        "edge_service_ms": {
+          "mean_ms": 159.915763625,
+          "p50_ms": 159.34743450000002,
+          "p95_ms": 163.1461936,
+          "chunks_per_second": 6.253292216675929
+        },
+        "rtt_ms": {
+          "mean_ms": 162.64116279166666,
+          "p50_ms": 161.9872835,
+          "p95_ms": 166.2972747,
+          "chunks_per_second": 6.148504983827117
+        },
+        "service_minus_policy_ms": {
+          "mean_ms": 4.313094458333333,
+          "p50_ms": 4.306141999999994,
+          "p95_ms": 4.40187555,
+          "chunks_per_second": 231.85209822332996
+        },
+        "rtt_minus_service_ms": {
+          "mean_ms": 2.725399166666668,
+          "p50_ms": 2.6583629999999943,
+          "p95_ms": 3.0812130500000046,
+          "chunks_per_second": 366.9187296417434
+        }
+      },
+      "observed_serial_chunks_per_second": 6.110593072852958,
+      "mean_torch_chunk_mae": 0.006215226957006269,
+      "worst_torch_first_action_mae": 0.019582441209682395,
+      "worst_same_profile_max_abs": 0.0,
+      "passes_frozen_quality_gate": true,
+      "backend": "triton-python",
+      "switch_ms": 68156.783991,
+      "load_or_switch_peak_board_ram_mib": 7153,
+      "steady_peak_board_ram_mib": 7182,
+      "peak_steady_gpu_temperature_c": 56.0,
+      "steady_torch_allocated_bytes": 1260099072,
+      "steady_torch_reserved_bytes": 1287651328,
+      "worker_process_lifetime_peak_rss_bytes": 4877885440,
+      "board_energy_estimate": {
+        "estimated_board_joules": 73.4909652766125,
+        "estimated_joules_per_chunk": 3.0621235531921873,
+        "interior_coverage_fraction": 0.9535243508801635,
+        "max_gap_ms": 118.767737
+      },
+      "measurements": 24,
+      "bitwise_fp32_match": true
+    },
+    "memory": {
+      "summary": {
+        "inference_ms": {
+          "mean_ms": 1562.2634075,
+          "p50_ms": 1556.691939,
+          "p95_ms": 1592.1428753,
+          "chunks_per_second": 0.6400969229639977
+        },
+        "server_ms": {
+          "mean_ms": 1567.3547222083332,
+          "p50_ms": 1561.997361,
+          "p95_ms": 1597.2109991999998,
+          "chunks_per_second": 0.6380176649425244
+        },
+        "edge_service_ms": {
+          "mean_ms": 1570.968914375,
+          "p50_ms": 1565.6101745,
+          "p95_ms": 1600.85290035,
+          "chunks_per_second": 0.6365498329404206
+        },
+        "rtt_ms": {
+          "mean_ms": 1573.523579875,
+          "p50_ms": 1567.920455,
+          "p95_ms": 1603.4293292500001,
+          "chunks_per_second": 0.6355163740726654
+        },
+        "service_minus_policy_ms": {
+          "mean_ms": 3.614192166666669,
+          "p50_ms": 3.614943499999981,
+          "p95_ms": 3.7381080999999767,
+          "chunks_per_second": 276.68700331512514
+        },
+        "rtt_minus_service_ms": {
+          "mean_ms": 2.5546654999999987,
+          "p50_ms": 2.5477050000000645,
+          "p95_ms": 2.683377150000126,
+          "chunks_per_second": 391.4406798072
+        }
+      },
+      "observed_serial_chunks_per_second": 0.6350938490393051,
+      "mean_torch_chunk_mae": 0.0,
+      "worst_torch_first_action_mae": 0.0,
+      "worst_same_profile_max_abs": 0.0,
+      "passes_frozen_quality_gate": true,
+      "backend": "triton-python",
+      "switch_ms": 37876.825633,
+      "load_or_switch_peak_board_ram_mib": 7179,
+      "steady_peak_board_ram_mib": 5820,
+      "peak_steady_gpu_temperature_c": 56.25,
+      "steady_torch_allocated_bytes": 1270416896,
+      "steady_torch_reserved_bytes": 1675624448,
+      "worker_process_lifetime_peak_rss_bytes": 4876009472,
+      "board_energy_estimate": {
+        "estimated_board_joules": 429.7103601848585,
+        "estimated_joules_per_chunk": 17.90459834103577,
+        "interior_coverage_fraction": 0.994236135965645,
+        "max_gap_ms": 118.47306
+      },
+      "measurements": 24,
+      "bitwise_fp32_match": true
+    },
+    "session": {
+      "warmups": 2,
+      "repeats": 2,
+      "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+      "final_unload_ms": 2932.48459,
+      "gateway_rss_after_unload_bytes": 51138560
+    }
+  },
+  "rollouts": [
+    {
+      "profile": "speed",
+      "scheduler": "synchronous",
+      "suite": "libero_object",
+      "seed": 6501,
+      "init_state": 2,
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "steps": 151,
+      "success": true,
+      "stop_reason": "success",
+      "latencies": {
+        "inference_ms": {
+          "mean_ms": 149.5195072105263,
+          "p50_ms": 149.53405049999998,
+          "p95_ms": 151.0854973,
+          "chunks_per_second": 6.688090528495262
+        },
+        "prepare_ms": {
+          "mean_ms": 4.587516947368421,
+          "p50_ms": 4.579252,
+          "p95_ms": 4.8353804,
+          "chunks_per_second": 217.98284594319352
+        },
+        "post_ms": {
+          "mean_ms": 0.5771552894736842,
+          "p50_ms": 0.5511205,
+          "p95_ms": 0.7915325499999998,
+          "chunks_per_second": 1732.6359443260299
+        },
+        "server_ms": {
+          "mean_ms": 154.8469007631579,
+          "p50_ms": 154.8968215,
+          "p95_ms": 156.49241935,
+          "chunks_per_second": 6.457991700650982
+        },
+        "rtt_ms": {
+          "mean_ms": 931.7407887631579,
+          "p50_ms": 788.7305655,
+          "p95_ms": 1483.3221045499997,
+          "chunks_per_second": 1.0732598723379418
+        },
+        "edge_service_ms": {
+          "mean_ms": 159.23799681578947,
+          "p50_ms": 159.3165505,
+          "p95_ms": 160.96133655,
+          "chunks_per_second": 6.279908187722464
+        },
+        "physics_and_render_ms": {
+          "mean_ms": 50.03139759602649,
+          "p50_ms": 37.028765,
+          "p95_ms": 44.507879,
+          "chunks_per_second": 19.987448843112478
+        },
+        "loop_ms": {
+          "mean_ms": 286.7497644635762,
+          "p50_ms": 39.324007,
+          "p95_ms": 1344.6042895,
+          "chunks_per_second": 3.4873611905861672
+        },
+        "prediction_wait_ms": {
+          "mean_ms": 932.1147683421053,
+          "p50_ms": 789.0632165,
+          "p95_ms": 1483.95651175,
+          "chunks_per_second": 1.0728292630516283
+        }
+      },
+      "discarded_terminal_prediction": false,
+      "trial_limit": 280,
+      "actions_per_chunk": 4,
+      "prediction_calls": 38,
+      "matches_phase65_actions": true,
+      "backend": "triton-python",
+      "jetson_seconds": 40.291485531999996,
+      "steps_per_second": 3.7476900641966635,
+      "board_joules_per_step": 2.6371418813347582,
+      "peak_board_ram_mib": 6927
+    },
+    {
+      "profile": "speed",
+      "scheduler": "prefetch-one-step",
+      "suite": "libero_object",
+      "seed": 6501,
+      "init_state": 2,
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "steps": 280,
+      "success": false,
+      "stop_reason": "step_limit",
+      "latencies": {
+        "inference_ms": {
+          "mean_ms": 149.6764246857143,
+          "p50_ms": 149.516275,
+          "p95_ms": 151.19837855,
+          "chunks_per_second": 6.681078881325283
+        },
+        "prepare_ms": {
+          "mean_ms": 4.688691957142857,
+          "p50_ms": 4.610806,
+          "p95_ms": 5.33042185,
+          "chunks_per_second": 213.27909983008755
+        },
+        "post_ms": {
+          "mean_ms": 0.5888588571428571,
+          "p50_ms": 0.5734405,
+          "p95_ms": 0.6708855499999999,
+          "chunks_per_second": 1698.1998111601808
+        },
+        "server_ms": {
+          "mean_ms": 155.11706162857143,
+          "p50_ms": 154.91025050000002,
+          "p95_ms": 157.5090429,
+          "chunks_per_second": 6.446744087987593
+        },
+        "rtt_ms": {
+          "mean_ms": 849.8498623714286,
+          "p50_ms": 766.852889,
+          "p95_ms": 1432.1491405,
+          "chunks_per_second": 1.176678427892653
+        },
+        "edge_service_ms": {
+          "mean_ms": 159.42779251428573,
+          "p50_ms": 159.1773365,
+          "p95_ms": 161.8653397,
+          "chunks_per_second": 6.2724320786816
+        },
+        "physics_and_render_ms": {
+          "mean_ms": 41.06833066071429,
+          "p50_ms": 40.0659235,
+          "p95_ms": 51.75873335,
+          "chunks_per_second": 24.34966271849452
+        },
+        "loop_ms": {
+          "mean_ms": 244.99556021428572,
+          "p50_ms": 44.755025,
+          "p95_ms": 992.4227053000002,
+          "chunks_per_second": 4.08170662001119
+        },
+        "prediction_wait_ms": {
+          "mean_ms": 806.3739339,
+          "p50_ms": 722.6274695,
+          "p95_ms": 1379.10875545,
+          "chunks_per_second": 1.24011945074109
+        }
+      },
+      "discarded_terminal_prediction": false,
+      "trial_limit": 280,
+      "actions_per_chunk": 4,
+      "prediction_calls": 70,
+      "matches_phase65_actions": false,
+      "backend": "triton-python",
+      "jetson_seconds": 63.705727509,
+      "steps_per_second": 4.395209205647061,
+      "board_joules_per_step": 2.3261643378663033,
+      "peak_board_ram_mib": 6939
+    },
+    {
+      "profile": "memory",
+      "scheduler": "synchronous",
+      "suite": "libero_object",
+      "seed": 6501,
+      "init_state": 2,
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "steps": 137,
+      "success": true,
+      "stop_reason": "success",
+      "latencies": {
+        "inference_ms": {
+          "mean_ms": 1594.9281771714286,
+          "p50_ms": 1591.502204,
+          "p95_ms": 1614.4372853,
+          "chunks_per_second": 0.6269874808867437
+        },
+        "prepare_ms": {
+          "mean_ms": 4.575926342857143,
+          "p50_ms": 4.571819,
+          "p95_ms": 5.0964298,
+          "chunks_per_second": 218.53498615880568
+        },
+        "post_ms": {
+          "mean_ms": 0.5311492,
+          "p50_ms": 0.478041,
+          "p95_ms": 0.7403804,
+          "chunks_per_second": 1882.7101688188554
+        },
+        "server_ms": {
+          "mean_ms": 1600.1944124,
+          "p50_ms": 1597.019891,
+          "p95_ms": 1620.001891,
+          "chunks_per_second": 0.6249240668827123
+        },
+        "rtt_ms": {
+          "mean_ms": 2321.1238972285714,
+          "p50_ms": 2231.833906,
+          "p95_ms": 2853.31222,
+          "chunks_per_second": 0.43082577418379214
+        },
+        "edge_service_ms": {
+          "mean_ms": 1604.584356,
+          "p50_ms": 1601.508761,
+          "p95_ms": 1624.3352453,
+          "chunks_per_second": 0.6232143522157086
+        },
+        "physics_and_render_ms": {
+          "mean_ms": 50.94269210948905,
+          "p50_ms": 37.467117,
+          "p95_ms": 44.9332674,
+          "chunks_per_second": 19.629900945374867
+        },
+        "loop_ms": {
+          "mean_ms": 646.2018803065694,
+          "p50_ms": 39.397711,
+          "p95_ms": 2551.6074716,
+          "chunks_per_second": 1.5475040083844736
+        },
+        "prediction_wait_ms": {
+          "mean_ms": 2321.4757789714286,
+          "p50_ms": 2232.16868,
+          "p95_ms": 2853.6712333,
+          "chunks_per_second": 0.4307604710151522
+        }
+      },
+      "discarded_terminal_prediction": false,
+      "trial_limit": 280,
+      "actions_per_chunk": 4,
+      "prediction_calls": 35,
+      "matches_phase65_actions": true,
+      "backend": "triton-python",
+      "jetson_seconds": 81.99563555399999,
+      "steps_per_second": 1.6708206366639564,
+      "board_joules_per_step": 6.111438453646051,
+      "peak_board_ram_mib": 5653
+    },
+    {
+      "profile": "memory",
+      "scheduler": "prefetch-one-step",
+      "suite": "libero_object",
+      "seed": 6501,
+      "init_state": 2,
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "steps": 280,
+      "success": false,
+      "stop_reason": "step_limit",
+      "latencies": {
+        "inference_ms": {
+          "mean_ms": 1591.6981367857143,
+          "p50_ms": 1588.9670274999999,
+          "p95_ms": 1602.08850355,
+          "chunks_per_second": 0.6282598294796063
+        },
+        "prepare_ms": {
+          "mean_ms": 4.529607,
+          "p50_ms": 4.455738,
+          "p95_ms": 5.00814095,
+          "chunks_per_second": 220.76970474480456
+        },
+        "post_ms": {
+          "mean_ms": 0.5806636,
+          "p50_ms": 0.5495295,
+          "p95_ms": 0.75336875,
+          "chunks_per_second": 1722.1675338354257
+        },
+        "server_ms": {
+          "mean_ms": 1596.9652982428572,
+          "p50_ms": 1594.466918,
+          "p95_ms": 1607.6952103,
+          "chunks_per_second": 0.6261876830387618
+        },
+        "rtt_ms": {
+          "mean_ms": 2365.8674303,
+          "p50_ms": 2320.6541785,
+          "p95_ms": 2859.681620449999,
+          "chunks_per_second": 0.42267795193968105
+        },
+        "edge_service_ms": {
+          "mean_ms": 1601.3135871285715,
+          "p50_ms": 1598.7545705,
+          "p95_ms": 1612.0329171,
+          "chunks_per_second": 0.6244873009496976
+        },
+        "physics_and_render_ms": {
+          "mean_ms": 42.46419829285714,
+          "p50_ms": 41.850541,
+          "p95_ms": 52.89336675,
+          "chunks_per_second": 23.54924949020429
+        },
+        "loop_ms": {
+          "mean_ms": 625.3942315857142,
+          "p50_ms": 46.186695,
+          "p95_ms": 2506.2077941,
+          "chunks_per_second": 1.5989914033336325
+        },
+        "prediction_wait_ms": {
+          "mean_ms": 2322.1473799428572,
+          "p50_ms": 2272.1215265,
+          "p95_ms": 2812.988759749999,
+          "chunks_per_second": 0.4306358884183345
+        }
+      },
+      "discarded_terminal_prediction": false,
+      "trial_limit": 280,
+      "actions_per_chunk": 4,
+      "prediction_calls": 70,
+      "matches_phase65_actions": false,
+      "backend": "triton-python",
+      "jetson_seconds": 162.006738084,
+      "steps_per_second": 1.728323175390525,
+      "board_joules_per_step": 5.921769664250717,
+      "peak_board_ram_mib": 5659
+    }
+  ],
+  "transport": {
+    "jetson-loopback": {
+      "client_system": "Linux-5.15.148-tegra-aarch64-with-glibc2.35",
+      "backend": "triton-python",
+      "protobuf_request_bytes": 399748,
+      "summary": {
+        "health_ms": {
+          "mean_ms": 0.7266580333333333,
+          "p50_ms": 0.716833,
+          "p95_ms": 0.8236014999999999,
+          "chunks_per_second": 1376.1631388189428
+        },
+        "probe_ms": {
+          "mean_ms": 1.4860293,
+          "p50_ms": 1.4284175,
+          "p95_ms": 1.8055156999999997,
+          "chunks_per_second": 672.934241606138
+        },
+        "probe_service_ms": {
+          "mean_ms": 0.14150506666666668,
+          "p50_ms": 0.1381315,
+          "p95_ms": 0.16717519999999997,
+          "chunks_per_second": 7066.884766434747
+        }
+      },
+      "count": 30
+    },
+    "windows-ssh-forward": {
+      "client_system": "Windows-10-10.0.22631-SP0",
+      "backend": "triton-python",
+      "protobuf_request_bytes": 399748,
+      "summary": {
+        "health_ms": {
+          "mean_ms": 148.61192,
+          "p50_ms": 108.92644999999999,
+          "p95_ms": 262.788405,
+          "chunks_per_second": 6.728935337084669
+        },
+        "probe_ms": {
+          "mean_ms": 1067.26066,
+          "p50_ms": 1037.20695,
+          "p95_ms": 1321.95049,
+          "chunks_per_second": 0.9369782261064509
+        },
+        "probe_service_ms": {
+          "mean_ms": 0.16912176666666667,
+          "p50_ms": 0.167476,
+          "p95_ms": 0.1821768,
+          "chunks_per_second": 5912.899443458195
+        }
+      },
+      "count": 30
+    }
+  }
+}

@@ -1,0 +1,1 @@
+from vla_jetson.edge_backend import TritonPolicy as TritonPythonModel

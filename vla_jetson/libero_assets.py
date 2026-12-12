@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256 as digest
+import json
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -60,6 +61,31 @@ def verify_model(root: Path) -> None:
     path = root / "model/model.safetensors"
     if path.stat().st_size != WEIGHTS_BYTES or sha256(path) != WEIGHTS_SHA:
         raise ValueError("Expected the pinned HuggingFaceVLA LIBERO weights")
+
+
+def read_inputs(folder, split):
+    """Verify the Phase 6 observation manifest without importing the ML runtime."""
+    from .libero_wire import Observation
+
+    entries = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    cases = {name: {(e["suite"], e["task"], e["init"]) for e in entries if e["split"] == name}
+             for name in ("calibration", "validation")}
+    if (not all(cases.values()) or cases["calibration"] & cases["validation"]
+            or any(task == 0 and suite in ("libero_spatial", "libero_object")
+                   for suite, task, _ in cases["calibration"] | cases["validation"])):
+        raise ValueError("Calibration, validation and the fixed evaluation tasks must be disjoint")
+    seen = set()
+    for entry in entries:
+        payload = (folder / entry["path"]).read_bytes()
+        actual = digest(payload).hexdigest()
+        if actual != entry["sha256"] or actual in seen:
+            raise ValueError("Input digest mismatch or duplicated observation")
+        seen.add(actual)
+        observation = Observation.decode(payload)
+        if observation.step != entry["step"]:
+            raise ValueError("Observation step does not match the case manifest")
+        if entry["split"] == split:
+            yield entry, observation
 
 
 def main():

@@ -563,3 +563,82 @@ timeout 210 .venv-phase2/bin/python -s -m scripts.probe_phase65_w4 \
 ```
 
 For the historical reference, substitute `--reference artifacts/phase6` for `--matrix` and omit `--closed`. Generate the SVG with the existing WSL Matplotlib environment. [Phase 6.5 report](PHASE6_5_PARETO_REPORT.md), [walkthrough](learning/PHASE6_5_PARETO_WALKTHROUGH.md)
+
+## Phase 7 gRPC edge backend
+
+Sync the checkout with the file-list workflow above. Work from the repository root on both machines and keep the Phase 5 assets, Phase 6 engine manifest and Phase 6.5 benchmark evidence in their existing locations. Use a free loopback port for the gateway and stop earlier services if they occupy port 8746. The service and simulator retain their separate environments.
+
+```bash
+# Jetson. Install the small network wheels in an isolated project directory.
+p=.venv-phase2/bin/python
+"$p" -m pip install --only-binary=:all: --no-deps \
+    --target artifacts/phase7/grpc-deps -r requirements/edge-phase7.txt
+export PYTHONPATH="$PWD/artifacts/phase7/grpc-deps"
+export HF_HUB_OFFLINE=1
+"$p" -m vla_jetson.edge_service --assets artifacts/phase5/assets \
+    --engines artifacts/phase6/trt-selective/engines.json
+```
+
+`--only-binary=:all:` requires prebuilt ARM64 wheels, and `--no-deps` applies only the three pinned network packages. `PYTHONPATH` adds the isolated directory, and `HF_HUB_OFFLINE=1` prevents the policy loader from fetching a different model. The server starts with neither profile resident. `--triton-port 8800` switches the gateway to a separately running Triton instance.
+
+```bash
+# WSL, first terminal. Reuse Windows SSH key authentication.
+read -r -p 'Windows OpenSSH destination: ' JETSON_TARGET
+p="$HOME/.venvs/vla-phase5/bin/python"
+"$p" -m scripts.edge_ssh_bridge --ssh-target "$JETSON_TARGET"
+```
+
+On Linux with SSH keys available locally, use `ssh -N -o ExitOnForwardFailure=yes -L 8746:127.0.0.1:8746 "$JETSON_TARGET"` instead. The WSL bridge connects to the same Jetson loopback endpoint through Windows OpenSSH. Keep the tunnel open during the runs.
+
+```bash
+# WSL, second terminal.
+p="$HOME/.venvs/vla-phase5/bin/python"
+export LIBERO_CONFIG_PATH="$HOME/.venvs/vla-phase5/libero-config"
+export HF_HUB_OFFLINE=1 MUJOCO_GL=glfw
+"$p" -m vla_jetson.edge_client health
+"$p" -m vla_jetson.edge_client speed
+"$p" -m vla_jetson.edge_client unload
+"$p" -m scripts.evaluate_edge --output artifacts/phase7/worker-closed
+```
+
+The evaluation script runs two fixed Phase 6.5 cases for each profile and scheduler at horizon four and a 280-step cap. It records videos, step-level actions, timing and Jetson telemetry. A fresh output directory keeps the previous run intact. Before launching a second evaluation, wait for the first to finish or stop its active episode.
+
+```bash
+# Jetson, while the gateway is running. This is a separate measurement run.
+export PYTHONPATH="$PWD/artifacts/phase7/grpc-deps"
+.venv-phase2/bin/python -m scripts.benchmark_edge --board-sampling \
+    --output artifacts/phase7/worker-loopback
+curl -fsS http://127.0.0.1:8747/metrics
+.venv-phase2/bin/python -m unittest discover -s tests -v
+```
+
+The benchmark checks the Phase 6.5 observation hashes, replays each validation sample twice per profile, and writes JSON and CSV. Use `scripts.probe_edge_transport` on the Jetson and on a forwarded desktop port with the same `--observation` file to measure two RPC sizes independently of model execution. Run the probe between model measurements. The model repository layout, compatibility checks and container prerequisites are documented separately. [Technical report](PHASE7_EDGE_REPORT.md), [deployment files](../deploy/phase7/README.md)
+
+For the native Triton run, use the approved archive and isolated preflight in the deployment guide. Start the gateway with `--triton-port 8800` after Triton is live. Run the benchmark with a new output directory such as `artifacts/phase7/triton-loopback`. Start the WSL evaluator with `--cases 1 --output artifacts/phase7/triton-closed` to reproduce the four Triton trials. Unload the active profile before switching gateway backends.
+
+```powershell
+# Windows. Use the OpenSSH target variable from the private workflow above.
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18746:127.0.0.1:8746 $jetson
+```
+
+```powershell
+# Windows, second terminal. Use the host clock for the network measurements.
+$clientLibs = 'artifacts/phase7/windows-grpc-deps'
+py -3.10 -m pip install --only-binary=:all: --no-deps --target $clientLibs -r requirements/edge-phase7.txt
+$env:PYTHONPATH = $clientLibs
+$fixture = 'artifacts/phase6/inputs/validation/libero_object-2-6-6101/observations/0000.bin'
+py -3.10 -m scripts.probe_edge_transport --port 18746 --observation $fixture --output artifacts/phase7/windows-probe.json
+py -3.10 -m scripts.benchmark_edge --port 18746 --repeats 1 --output artifacts/phase7/worker-windows-ssh
+```
+
+`-N` starts only the tunnel. `ExitOnForwardFailure` stops SSH if the local listener fails to start. The Windows client needs the network wheels and the hashed observation and benchmark reference files. It does not load PyTorch. Copy the two transport probes into a shared directory before generating a public summary.
+
+```bash
+python -m scripts.audit_edge_profiles --output artifacts/phase7/phase65-memory-audit.json
+python -m scripts.summarize_edge --benchmark artifacts/phase7/worker-loopback \
+    --episodes artifacts/phase7/worker-closed --probes artifacts/phase7/network \
+    --forward-replay artifacts/phase7/worker-windows-ssh --output artifacts/phase7/summary.json
+python -m scripts.summarize_edge --benchmark artifacts/phase7/triton-loopback \
+    --episodes artifacts/phase7/triton-closed --cases 1 --probes artifacts/phase7/triton-network \
+    --output artifacts/phase7/triton-summary.json
+```

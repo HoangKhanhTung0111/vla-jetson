@@ -2,7 +2,6 @@
 
 import argparse
 from contextlib import ExitStack, contextmanager, nullcontext
-from hashlib import sha256
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -10,7 +9,7 @@ from unittest.mock import patch
 import torch
 from torch import nn
 
-from vla_jetson.libero_assets import WEIGHTS_SHA
+from vla_jetson.libero_assets import WEIGHTS_SHA, read_inputs
 from vla_jetson.libero_policy import FP16Policy
 from vla_jetson.libero_trt import Flow, cache_names, expert_geometry, pad_language, prefix_geometry
 from vla_jetson.libero_wire import Observation
@@ -50,28 +49,6 @@ def inputs_for(backend, observation):
     kv = flow.prefix(*prefix)
     allowed, positions = expert_geometry(padding, noise.shape[1])
     return flow, {"vision": (images[0].half(),), "prefix": prefix, "expert": (noise, flow.times[0], allowed, positions, *kv)}
-
-
-def read_inputs(folder, split):
-    entries = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
-    cases = {name: {(e["suite"], e["task"], e["init"]) for e in entries if e["split"] == name}
-             for name in ("calibration", "validation")}
-    if (not all(cases.values()) or cases["calibration"] & cases["validation"]
-            or any(task == 0 and suite in ("libero_spatial", "libero_object")
-                   for suite, task, _ in cases["calibration"] | cases["validation"])):
-        raise ValueError("Calibration, validation and the fixed evaluation tasks must be disjoint")
-    seen = set()
-    for entry in entries:
-        payload = (folder / entry["path"]).read_bytes()
-        actual = sha256(payload).hexdigest()
-        if actual != entry["sha256"] or actual in seen:
-            raise ValueError("Input digest mismatch or duplicated observation")
-        seen.add(actual)
-        observation = Observation.decode(payload)
-        if observation.step != entry["step"]:
-            raise ValueError("Observation step does not match the case manifest")
-        if entry["split"] == split:
-            yield entry, observation
 
 
 def calibrate(backend, folder):

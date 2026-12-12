@@ -1,1 +1,2 @@
 /scripts/run_phase45.sh text eol=lf
+/deploy/phase7/*.sh text eol=lf

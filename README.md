@@ -48,6 +48,12 @@ Phase 6.5 compares 11 configurations on the physical Jetson. The timing and ener
 
 **Speed-first** selects selective W8A8 with expert CUDA Graph and five updates. **Memory-first** selects eager PyTorch FP16. The **balanced** rule also selects eager PyTorch because the four matched cases tie on success and PyTorch leads on all three footprint objectives. FP16 with expert CUDA Graph and five updates is the third nondominated configuration with matched task results. [Pareto report and startup memory](docs/PHASE6_5_PARETO_REPORT.md), [walkthrough](docs/learning/PHASE6_5_PARETO_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-65-libero-pareto-analysis)
 
+## LIBERO gRPC edge service
+
+Phase 7 runs the speed-first and memory-first profiles on the Jetson from a local LIBERO simulator. Triton Inference Server 2.49 serves one versioned model at a time behind a gRPC gateway with explicit switching, health checks and metrics. The 48 matched Triton replay calls returned exactly their archived actions. Mean model latency was 149.69 ms for speed-first and 1,562.26 ms for memory-first. The direct Python worker provides a serving control. The Docker Compose manifest passed validation, with container execution still unverified. [Technical report](docs/PHASE7_EDGE_REPORT.md), [beginner walkthrough](docs/learning/PHASE7_EDGE_WALKTHROUGH.md), [reproduction workflow](docs/REMOTE_WORKFLOW.md#phase-7-grpc-edge-backend)
+
+Both synchronous profiles completed the matched Object task through Triton. Both one-step prefetch runs hit the 280-step limit, so synchronous execution remains the default. [Measured scheduler results](docs/data/phase7-edge.json)
+
 ## Repository layout
 
 | Path | Responsibility and rationale |
@@ -63,6 +69,7 @@ Phase 6.5 compares 11 configurations on the physical Jetson. The timing and ener
 | `vla_jetson/low_rank.py`, `vla_jetson/smolvla_low_rank.py`, `vla_jetson/tensor_train.py` | Construct SVD factors, install checkpoint-bound plans, and execute a standalone TT-Matrix contraction. |
 | `vla_jetson/activation_svd.py`, `vla_jetson/phase45_data.py` | Collect activation moments, fit rank-truncated FP16 factors, and verify the disjoint episode splits. |
 | `vla_jetson/libero_*.py` | Stage the separate LIBERO checkpoint, adapt simulator observations, run the local policy or remote service, and measure closed-loop rollouts. |
+| `vla_jetson/edge*.py`, `vla_jetson/edge.proto`, `deploy/phase7/` | Define the gRPC protocol, profile lifecycle, serving backends, metrics and versioned Triton repository. |
 | `requirements/jetson-phase2.lock.txt` | Records the isolated Jetson aarch64 environment for the benchmark. |
 | `vla_jetson/__init__.py` | Makes `vla_jetson` an explicit Python package. Running a module from the repository root makes local imports work without an editable install or `PYTHONPATH` setup. |
 | `tests/` | Exercises diagnostic output and exit codes, and checks benchmark window selection, metric calculations, and telemetry parsing. |

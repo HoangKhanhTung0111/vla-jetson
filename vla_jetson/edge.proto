@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package vla.edge.v1;
+
+service Edge {
+  rpc Health(Empty) returns (Status);
+  rpc SelectProfile(SelectRequest) returns (Status);
+  rpc StartEpisode(Empty) returns (Episode);
+  rpc Predict(ObservationRequest) returns (ActionChunk);
+  rpc StopEpisode(Episode) returns (Telemetry);
+  rpc Metrics(Empty) returns (Counters);
+  rpc Probe(ObservationRequest) returns (ProbeReply);
+}
+
+message Empty {}
+
+enum Profile {
+  UNLOADED = 0;
+  SPEED = 1;
+  MEMORY = 2;
+}
+
+message SelectRequest { Profile profile = 1; }
+
+message Status {
+  bool ready = 1;
+  Profile profile = 2;
+  string backend = 3;
+  uint32 model_version = 4;
+  double switch_ms = 5;
+  bytes identity_json = 6;
+}
+
+message Episode { string id = 1; }
+
+message ObservationRequest {
+  uint32 step = 1;
+  string instruction = 2;
+  repeated double state = 3; // eight Panda state channels
+  bytes agent_rgb = 4;       // 256 x 256 x 3, row-major uint8 RGB
+  bytes wrist_rgb = 5;       // same layout as agent_rgb
+  bytes initial_noise = 6;   // 50 x 32, row-major little-endian IEEE float32
+  string episode_id = 7;     // empty for warm-ups or stateless inference
+  uint64 request_sequence = 8; // increasing per episode, independent of replayed frame index
+}
+
+message ActionChunk {
+  uint32 step = 1;
+  string noise_sha256 = 2;
+  repeated float actions = 3; // 50 x 7, row-major, denormalized LIBERO actions
+  double inference_ms = 4;
+  double prepare_ms = 5;
+  double post_ms = 6;
+  double policy_ms = 7;
+  double service_ms = 8;
+}
+
+message Telemetry { bytes json = 1; }
+
+message Counters {
+  uint64 predictions = 1;
+  uint64 rejected = 2;
+  uint64 errors = 3;
+  uint64 switches = 4;
+  double service_seconds_sum = 5;
+  double inference_seconds_sum = 6;
+  uint64 gateway_rss_bytes = 7;
+  uint64 board_used_bytes = 8;
+  uint64 board_available_bytes = 9;
+  bool busy = 10;
+  Profile profile = 11;
+  bytes latest_episode_json = 12;
+}
+
+message ProbeReply { double service_ms = 1; }

@@ -76,6 +76,44 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
+class ActionChunks:
+    """Optionally prefetch one step ahead and consume only time-aligned actions."""
+
+    def __init__(self, backend, horizon, overlap):
+        self.backend, self.horizon, self.overlap = backend, horizon, overlap
+        self.pending = None
+        self.source = None
+
+    def action(self, obs, can_prefetch):
+        step = obs.step
+        position = step % self.horizon
+        row = {}
+        if position == 0:
+            began = perf_counter_ns()
+            if self.pending is None:
+                self.prediction = self.backend.predict(obs)
+                self.source = obs
+            else:
+                pending, self.source = self.pending
+                self.pending = None
+                self.prediction = pending.result()
+            validate_prediction(self.prediction, self.source)
+            row = self.prediction | {"prediction_wait_ms": (perf_counter_ns() - began) / 1e6,
+                                      "prediction_observation_step": self.source.step}
+        action_index = step - self.source.step
+        if self.overlap and position == self.horizon - 1 and can_prefetch:
+            self.pending = self.backend.predict_async(obs), obs
+        return self.prediction["actions"][action_index], action_index, self.source.step, row
+
+    def drain(self):
+        if self.pending is None:
+            return False
+        pending, obs = self.pending
+        self.pending = None
+        validate_prediction(pending.result(), obs)
+        return True
+
+
 def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     import imageio.v2 as imageio
     import numpy as np
@@ -98,20 +136,18 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     capture_dir = args.output / "observations"
     if args.capture_every:
         capture_dir.mkdir()
+    overlap = getattr(args, "async_prefetch", False)
+    scheduler = ActionChunks(backend, args.execute_actions, overlap)
+    limit = min(args.max_steps or contract["horizon"], contract["horizon"])
     backend.start_episode()
     began = perf_counter_ns()
     try:
-        for step in range(min(args.max_steps or contract["horizon"], contract["horizon"])):
+        for step in range(limit):
             step_began = perf_counter_ns()
             if args.capture_every and step % args.capture_every == 0:
                 (capture_dir / f"{step:04}.bin").write_bytes(obs.encode())
-            chunk_index = step % args.execute_actions
-            prediction_row = {}
-            if chunk_index == 0:
-                prediction = backend.predict(obs)
-                validate_prediction(prediction, obs)
-                prediction_row = prediction
-            selected = np.asarray(prediction["actions"][chunk_index], dtype=np.float32)
+            chosen, chunk_index, chunk_start, prediction_row = scheduler.action(obs, step + 1 < limit)
+            selected = np.asarray(chosen, dtype=np.float32)
             action = np.clip(selected, env.action_space.low, env.action_space.high)
             physics_began = perf_counter_ns()
             raw, reward, terminated, truncated, info = env.step(action)
@@ -119,7 +155,7 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
             success = bool(info["is_success"])
             next_obs = adapt_observation(raw, task, args.seed, step + 1)
             writer.append_data(video_frame(next_obs))
-            row = prediction_row | {"step": step, "chunk_start": step - chunk_index, "chunk_action_index": chunk_index,
+            row = prediction_row | {"step": step, "chunk_start": chunk_start, "chunk_action_index": chunk_index,
                                 "reward": float(reward), "success": success, "terminated": bool(terminated),
                                 "truncated": bool(truncated), "physics_and_render_ms": physics_ms,
                                 "loop_ms": (perf_counter_ns() - step_began) / 1e6,
@@ -133,14 +169,17 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
                 break
             if (step + 1) % 20 == 0:
                 print(f"Executed {step + 1} steps", flush=True)
-        wall_seconds = (perf_counter_ns() - began) / 1e9
     finally:
-        readings = backend.stop_episode()
-        write_json(args.output / "policy-telemetry.json", readings)
+        try:
+            unused_prediction = scheduler.drain()
+            wall_seconds = (perf_counter_ns() - began) / 1e9
+        finally:
+            readings = backend.stop_episode()
+            write_json(args.output / "policy-telemetry.json", readings)
     last = rows[-1]
     durations = {}
     for key in ("inference_ms", "prepare_ms", "post_ms", "server_ms", "rtt_ms", "transport_estimate_ms",
-                "encode_ms", "physics_and_render_ms", "loop_ms"):
+                "edge_service_ms", "encode_ms", "physics_and_render_ms", "loop_ms", "prediction_wait_ms"):
         if key in rows[0]:
             durations[key] = timing([row[key] for row in rows if key in row])
     if "tegrastats" in readings and readings["tegrastats"]:
@@ -156,8 +195,10 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
                                               ("lerobot", "hf-libero", "mujoco", "robosuite", "gymnasium")},
                                  "system": platform.platform()},
         "seed": args.seed, "init_state": args.init_state, "warmups": args.warmups,
-        "trial_limit": min(args.max_steps or contract["horizon"], contract["horizon"]),
+        "trial_limit": limit,
         "initial_observation_sha256": sha256(initial).hexdigest(), "actions_per_chunk": args.execute_actions,
+        "scheduler": "prefetch-one-step" if overlap else "synchronous",
+        "discarded_terminal_prediction": unused_prediction,
         "steps": len(rows), "success": last["success"], "terminated": last["terminated"],
         "truncated": last["truncated"],
         "stop_reason": ("success" if last["success"] else "terminated" if last["terminated"]
@@ -174,7 +215,7 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("local", "remote"), required=True)
+    parser.add_argument("--mode", choices=("local", "remote", "grpc"), required=True)
     parser.add_argument("--assets", type=Path, default=Path("artifacts/phase5/assets"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--suite", default="libero_spatial")
@@ -192,11 +233,16 @@ def main():
     parser.add_argument("--port", type=int, default=8745)
     parser.add_argument("--ssh-target", help="OpenSSH target for a direct -W tunnel to the Jetson loopback service")
     parser.add_argument("--ssh-executable", default="ssh")
+    parser.add_argument("--async-prefetch", action="store_true")
     args = parser.parse_args()
     if args.capture_every < 0:
         parser.error("--capture-every must be nonnegative")
     if min(args.seed, args.task_id, args.init_state, args.warmups) < 0 or (args.max_steps is not None and args.max_steps < 1):
         parser.error("Task, seeds, warmups and initial state must be nonnegative and max steps positive")
+    if args.async_prefetch and (args.mode != "grpc" or not 2 <= args.execute_actions < HORIZON):
+        parser.error("Async prefetch requires gRPC and an execution horizon from 2 to 49")
+    if args.mode == "grpc" and args.ssh_target:
+        parser.error("Forward the gRPC loopback port with OpenSSH or the WSL bridge first")
 
     import fcntl
     import torch
@@ -212,6 +258,11 @@ def main():
             from .libero_policy import FP16Policy
 
             backend = FP16Policy(args.assets)
+        elif args.mode == "grpc":
+            from .edge_client import EdgeClient
+
+            backend = EdgeClient(f"127.0.0.1:{args.port}")
+            cleanup.callback(backend.close)
         else:
             conn = (TunnelConnection(args.ssh_executable, args.ssh_target, args.port) if args.ssh_target
                     else HTTPConnection("127.0.0.1", args.port, timeout=60))

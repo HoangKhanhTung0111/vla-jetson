@@ -1,0 +1,42 @@
+name: vla-jetson-edge
+services:
+  triton:
+    image: nvcr.io/nvidia/l4t-jetpack:r36.4.0
+    runtime: nvidia
+    network_mode: host
+    user: "${EDGE_UID:?set device user ID}:${EDGE_GID:?set device group ID}"
+    shm_size: 128m
+    working_dir: /workspace
+    volumes:
+      - "${EDGE_PROJECT:?set absolute Jetson checkout path}:/workspace:ro"
+      - "${EDGE_TRITON:?set extracted ARM64 Triton directory}:/triton:ro"
+    environment:
+      TRITON_HOME: /triton
+      VLA_ASSETS: /workspace/artifacts/phase5/assets
+      VLA_ENGINES: /workspace/artifacts/phase6/trt-selective/engines.json
+      VLA_PYTHON_SITE: /workspace/.venv-phase2/lib/python3.10/site-packages
+      VLA_PYTHON_OVERLAY: /workspace/artifacts/phase7/triton-python-deps
+      LD_LIBRARY_PATH: /workspace/artifacts/phase7/triton-os-libs/usr/lib/aarch64-linux-gnu
+      HOME: /tmp
+    entrypoint: [bash, /workspace/deploy/phase7/run_triton.sh]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:8800/v2/health/live"]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+
+  edge:
+    image: nvcr.io/nvidia/l4t-jetpack:r36.4.0
+    network_mode: host
+    user: "${EDGE_UID:?set device user ID}:${EDGE_GID:?set device group ID}"
+    working_dir: /workspace
+    volumes:
+      - "${EDGE_PROJECT:?set absolute Jetson checkout path}:/workspace:ro"
+    depends_on:
+      triton:
+        condition: service_healthy
+    environment:
+      PYTHONPATH: /workspace/artifacts/phase7/grpc-deps
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+    entrypoint: ["/workspace/.venv-phase2/bin/python", "-m", "vla_jetson.edge_service", "--triton-port", "8800"]

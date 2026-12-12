@@ -1,0 +1,7 @@
+name: "smolvla_speed"
+backend: "python"
+max_batch_size: 0
+version_policy { specific { versions: [1] } }
+input [{ name: "REQUEST" data_type: TYPE_UINT8 dims: [-1] }]
+output [{ name: "REPLY" data_type: TYPE_UINT8 dims: [-1] }]
+instance_group [{ kind: KIND_CPU count: 1 }]

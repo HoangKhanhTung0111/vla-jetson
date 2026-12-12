@@ -141,6 +141,16 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Memory and W4A16** — Graph capture cleared PyTorch's unused allocator cache. In the fastest configuration, traced CUDA fell from 2.604 GiB at startup to 2.240 GiB at steady state. Board RAM was measured separately. TensorRT optimization level 3 fused the W4A16 gate and reduced its plan size, but the isolated GEMM still took 33.14 µs versus 28.67 µs for padded FP16. [Phase 6.5 report](docs/PHASE6_5_PARETO_REPORT.md)
 
+## Phase 7 gRPC edge backend
+
+**Replay and memory audit** — Replayed 22 archived CUDA traces and reproduced all three deployment choices. Both live gRPC profiles returned exactly their archived actions across 24 calls each. The worker's PyTorch reserve measures the framework allocator. On the speed profile it remains below the earlier Nsight trace because the trace also sees TensorRT allocations. The RAM values describe the shared board footprint.
+
+**Serving and compatibility** — The AArch64 Triton 2.49 executable needed one missing library. Extracting the 9 kB Ubuntu package into the project let the loader find it without a system install. The embedded Python stub also exposed global SciPy to the policy's NumPy 2. Filtering system package paths and applying the virtual environment's `.pth` entries kept the imports isolated. A NumPy 1.26.4 overlay scoped to Triton resolved the tensor-response failure. Both models then served actions identical to their Phase 6.5 references. The Compose manifest passed validation and the JetPack image remains untested. [Phase 7 report](docs/PHASE7_EDGE_REPORT.md)
+
+**Scheduler outcome** — In the Triton pilot both synchronous profiles reproduced the Phase 6.5 Object trajectory and completed the task. Prefetch used a one-step older observation and skipped the stale action in the resulting chunk. It increased steps per second on this seed and both prefetched rollouts reached the episode limit. This is an example of why task outcomes belong alongside latency measurements.
+
+**Unload recheck** — Speed-first still emitted a native invalid-pointer warning after an explicit CUDA Graph reset and ordered TensorRT cleanup. The 12 replay calls remained exact, the Triton server stayed live, and the repository reported the instance unloaded. Clean stub teardown remains open.
+
 ## Entry template
 
 - **Date and machine**

@@ -144,6 +144,18 @@ class Flow:
             noise = noise + dt * velocity
         return noise
 
+    def release(self):
+        # Graph replay refers to buffers and TensorRT contexts owned by this flow.
+        if isinstance(self.integrator, CapturedCall) and self.integrator.graph is not None:
+            self.integrator.graph.reset()
+        self.integrator = None
+        for engine in self.engines.values():
+            engine.context = None
+            engine.engine = None
+            engine.runtime = None
+            engine.logger = None
+        self.engines.clear()
+
 
 class Engine:
     """Bind one static engine to Torch's current stream and allocate outputs in Torch."""

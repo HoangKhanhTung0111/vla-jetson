@@ -1,0 +1,169 @@
+{
+  "frontier": [
+    "torch",
+    "trt-graph-five",
+    "selective-graph-five"
+  ],
+  "profiles": {
+    "speed-first": "selective-graph-five",
+    "memory-first": "torch",
+    "balanced": "torch"
+  },
+  "memory_rounds": {
+    "selective-five": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2793615485,
+        "steady_bytes": 2793615485,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2793616266,
+        "steady_bytes": 2793616266,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "selective-graph": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2795712675,
+        "steady_bytes": 2405642403,
+        "steady_end_torch_reserved_bytes": 1287651328
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2795712675,
+        "steady_bytes": 2405642403,
+        "steady_end_torch_reserved_bytes": 1287651328
+      }
+    ],
+    "selective-graph-five": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2795713863,
+        "steady_bytes": 2405643591,
+        "steady_end_torch_reserved_bytes": 1287651328
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2795712675,
+        "steady_bytes": 2405642403,
+        "steady_end_torch_reserved_bytes": 1287651328
+      }
+    ],
+    "torch": [
+      {
+        "round": "round-0",
+        "startup_bytes": 1684407356,
+        "steady_bytes": 1684407356,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 1684407394,
+        "steady_bytes": 1684407394,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "torch-static": [
+      {
+        "round": "round-0",
+        "startup_bytes": 1684407351,
+        "steady_bytes": 1684407351,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 1684407389,
+        "steady_bytes": 1684407389,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "trt-five": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2852275596,
+        "steady_bytes": 2852275596,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2852275644,
+        "steady_bytes": 2852275644,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "trt-fp16": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2852275639,
+        "steady_bytes": 2852275639,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2852275935,
+        "steady_bytes": 2852275935,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "trt-graph": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2854375741,
+        "steady_bytes": 2464305469,
+        "steady_end_torch_reserved_bytes": 1287651328
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2854373174,
+        "steady_bytes": 2464302902,
+        "steady_end_torch_reserved_bytes": 1287651328
+      }
+    ],
+    "trt-graph-five": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2854372791,
+        "steady_bytes": 2464302519,
+        "steady_end_torch_reserved_bytes": 1287651328
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2854372748,
+        "steady_bytes": 2464302476,
+        "steady_end_torch_reserved_bytes": 1287651328
+      }
+    ],
+    "trt-maximum": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2339482016,
+        "steady_bytes": 2339482016,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2339481983,
+        "steady_bytes": 2339481983,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ],
+    "trt-selective": [
+      {
+        "round": "round-0",
+        "startup_bytes": 2793615480,
+        "steady_bytes": 2793615480,
+        "steady_end_torch_reserved_bytes": 1675624448
+      },
+      {
+        "round": "round-1",
+        "startup_bytes": 2793615480,
+        "steady_bytes": 2793615480,
+        "steady_end_torch_reserved_bytes": 1675624448
+      }
+    ]
+  },
+  "traces_replayed": 22
+}
