@@ -149,7 +149,11 @@ Add an entry for each verification session with the date, machine, question, com
 
 **Scheduler outcome** — In the Triton pilot both synchronous profiles reproduced the Phase 6.5 Object trajectory and completed the task. Prefetch used a one-step older observation and skipped the stale action in the resulting chunk. It increased steps per second on this seed and both prefetched rollouts reached the episode limit. This is an example of why task outcomes belong alongside latency measurements.
 
-**Unload recheck** — Speed-first still emitted a native invalid-pointer warning after an explicit CUDA Graph reset and ordered TensorRT cleanup. The 12 replay calls remained exact, the Triton server stayed live, and the repository reported the instance unloaded. Clean stub teardown remains open.
+**Unload recheck** — Speed-first still emitted a native invalid-pointer warning after an explicit CUDA Graph reset and ordered TensorRT cleanup. The 12 replay calls remained exact, the Triton server stayed live, and the repository reported the instance unloaded.
+
+**Shutdown fix** — A minimal Torch-only Triton stub exited normally under GDB. With the TensorRT import added, the stub aborted in pybind11 finalization before any weights or plans were loaded. Moving the speed policy into a worker launched by the original virtual environment gave TensorRT its own interpreter. GDB then observed a normal stub exit after all 12 reference predictions matched exactly. Repeated native and Docker switches preserved the same outputs.
+
+**Docker verification** — The pinned JetPack image needed isolated linker libraries and read-only mounts for the Jetson telemetry tools. The same board reported MAXN 0 in the container. The two Compose switching runs returned 48 bitwise-matched predictions. The speed-first Docker rollout then completed the same Object task in 151 steps with every executed action identical to the native reference.
 
 ## Entry template
 

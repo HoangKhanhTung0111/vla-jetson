@@ -19,12 +19,14 @@ flowchart LR
     Edge["gRPC gateway"]
     Worker["Control, isolated Python worker"]
     Triton["Triton explicit repository"]
+    Speed["Speed-first policy process"]
     Policy["One loaded SmolVLA profile"]
     Metrics["Loopback health and metrics"]
     Edge -.-> Worker
     Edge -->|loopback binary HTTP| Triton
     Worker -.-> Policy
-    Triton --> Policy
+    Triton --> Speed --> Policy
+    Triton -->|memory-first| Policy
     Edge --> Metrics
   end
 ```
@@ -54,6 +56,8 @@ PYTHONPATH=artifacts/phase7/protoc "$p" -m grpc_tools.protoc -I. \
 Triton starts its Python backend in a separate embedded interpreter called a stub. Match its Python ABI with `ldd` before loading a model. The board could resolve Python 3.10 and CUDA, but the server also needed `libb64.so.0d`. Extracting that small package into a project directory and extending `LD_LIBRARY_PATH` gave the launcher access to it.
 
 A library check can pass while a Python import still fails. The embedded Python process initially found the host's SciPy and loaded it against the policy's newer NumPy. The model code excludes those global package directories, then processes the virtual environment's `.pth` files. The Triton-only NumPy overlay isolates the tensor-buffer dependency from the original policy environment. Replay the same observations after any such change because a successful model load leaves output correctness untested. [Native preflight and commands](../../deploy/phase7/README.md)
+
+A successful import can also fail at process exit. In the debugger, the Torch-only stub exited normally. Adding the TensorRT import triggered an abort during pybind11 shutdown. Speed-first now imports TensorRT in a worker launched with the virtual environment's Python executable, which owns all of its GPU objects. Triton still controls model versions and unloads the worker. This adds a local pipe for inference bytes. Memory-first continues to execute inside its stub. [Shutdown investigation and switching results](../PHASE7_EDGE_REPORT.md#unload-fix-and-docker-validation)
 
 ## Synchronous and asynchronous chunks
 

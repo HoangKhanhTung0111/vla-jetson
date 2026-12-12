@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 try:
     import grpc
@@ -22,7 +22,8 @@ from vla_jetson.libero_wire import ACTION_DIM, HORIZON, IMAGE_BYTES, Observation
 
 if grpc:
     from vla_jetson import edge_pb2 as pb
-    from vla_jetson.edge_backend import HEALTH, TritonRuntime, dispatch, isolate_policy_imports, observation_proto
+    from vla_jetson.edge_backend import (HEALTH, TritonPolicy, TritonRuntime, dispatch, isolate_policy_imports,
+                                          observation_proto)
     from vla_jetson.edge_client import EdgeClient
     from vla_jetson.edge_service import EdgeService, make_server, prometheus
 
@@ -212,6 +213,27 @@ class EdgeTests(unittest.TestCase):
                   patch.object(sys, "path", [str(root), str(policy), str(system), str(system / "nested")])):
                 isolate_policy_imports(policy)
                 self.assertEqual(sys.path, [str(root), str(policy), str(rerun)])
+
+    def test_triton_speed_keeps_tensorrt_out_of_the_stub(self):
+        worker = Mock()
+        worker.unload.side_effect = (0, -6)
+        variables = {"VLA_PYTHON_SITE": "/env/lib/python3.10/site-packages", "VLA_PYTHON": "/env/bin/python",
+                     "VLA_ASSETS": "/assets", "VLA_ENGINES": "/plans/engines.json"}
+        with (patch.dict("os.environ", variables),
+              patch.dict(sys.modules, {"numpy": Mock(), "triton_python_backend_utils": Mock()}),
+              patch("vla_jetson.edge_backend.isolate_policy_imports"),
+              patch("vla_jetson.edge_backend.multiprocessing.set_executable") as executable,
+              patch("vla_jetson.edge_backend.WorkerRuntime", return_value=worker) as runtime,
+              patch("vla_jetson.edge_backend.load_policy") as embedded):
+            model = TritonPolicy()
+            model.initialize({"model_name": "smolvla_speed"})
+            executable.assert_called_once_with("/env/bin/python")
+            runtime.assert_called_once_with(Path("/assets"), Path("/plans/engines.json"))
+            worker.load.assert_called_once_with("speed")
+            embedded.assert_not_called()
+            model.finalize()
+            with self.assertRaisesRegex(RuntimeError, "exited with status -6"):
+                model.finalize()
 
     def test_speed_releases_graph_before_tensorrt_dependencies(self):
         try:

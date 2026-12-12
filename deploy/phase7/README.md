@@ -14,7 +14,7 @@ model_repository/
     1/model.py
 ```
 
-Triton pins version `1` of each model and starts in explicit mode with neither version loaded. Each config declares a single non-batched Python instance. The instance kind describes the host-side input and output buffers. The Python code explicitly uses CUDA for model execution and loads the same Phase 6.5 profiles. The speed profile uses the validated selective TensorRT plans and captures the expert CUDA Graph inside the Python policy. The memory profile uses the original eager FP16 policy. A request to the local Triton server carries a binary `UINT8` tensor with an operation byte and a serialized Protocol Buffers payload. The gateway handles admission, gRPC and episode ownership.
+Triton pins version `1` of each model and starts in explicit mode with neither version loaded. Each config declares a single non-batched Python instance. The instance kind describes the host-side input and output buffers. The speed stub launches a single worker with the policy virtual environment's Python executable. The worker owns the TensorRT plans and captures the expert CUDA Graph. It exits when Triton unloads the model. Memory-first continues to run the eager FP16 policy inside its Triton stub. A request to the local Triton server carries a binary `UINT8` tensor with an operation byte and a serialized Protocol Buffers payload. The gateway handles admission, gRPC and episode ownership.
 
 ## Native Triton preflight
 
@@ -56,6 +56,7 @@ The embedded Python stub needed the NumPy 1.x ABI for stable inference on this b
 export VLA_ASSETS="$PWD/artifacts/phase5/assets"
 export VLA_ENGINES="$PWD/artifacts/phase6/trt-selective/engines.json"
 export VLA_PYTHON_SITE="$PWD/.venv-phase2/lib/python3.10/site-packages"
+export VLA_PYTHON="$PWD/.venv-phase2/bin/python"
 export VLA_PYTHON_OVERLAY="$PWD/artifacts/phase7/triton-python-deps"
 bash deploy/phase7/run_triton.sh --check
 bash deploy/phase7/run_triton.sh
@@ -63,15 +64,33 @@ bash deploy/phase7/run_triton.sh
 
 In another Jetson terminal, start the gateway with `--triton-port 8800`, then use the client and replay commands in the remote workflow. Store Triton measurements in separate output directories. The Triton HTTP and metrics ports are 8800 and 8802. The gRPC gateway and its monitoring endpoints use 8746 and 8747.
 
-## Conditional Docker Compose deployment
+## Docker Compose deployment
 
-The Compose file uses NVIDIA's L4T JetPack 36.4 image. It mounts the verified model, engine, Python environment and unpacked Triton files read-only. Host networking keeps the same loopback endpoints and avoids exposing a port on all interfaces. The Triton container gets the NVIDIA runtime and a larger shared memory segment for the Python backend. The gateway uses a CPU-only container. Both use the invoking operator's UID and GID. The image is about 5.22 GB and needs separate download approval. [NGC image](https://catalog.ngc.nvidia.com/orgs/nvidia/-/containers/l4t-jetpack/r36.4.0/tags)
+The Compose file pins the ARM64 L4T JetPack 36.4 image by digest. Its registry layers total about 5.22 GiB. The services mount the verified model, engine, Python environment and unpacked Triton files read-only. Host networking keeps the same loopback endpoints. The Triton container uses the NVIDIA runtime and a larger shared memory segment for the Python backend. The gateway uses the CPU-only default runtime. Both use the invoking operator's UID and GID. [NGC image](https://catalog.ngc.nvidia.com/orgs/nvidia/-/containers/l4t-jetpack/r36.4.0/tags)
+
+After setting up the native dependencies above, extract the extra runtime libraries needed by this container. `libarchive13` is needed by the Triton Python backend. The Jetson PyTorch wheel uses OpenBLAS and its Fortran runtime. The Compose loader path already covers this directory. These commands unpack files into the project and leave the host package database unchanged.
+
+```bash
+(
+    cd artifacts/phase7/triton-os-libs
+    apt-get download libarchive13:arm64=3.6.0-1ubuntu1.9 \
+        libopenblas0-pthread:arm64=0.3.20+ds-1 libgfortran5:arm64=12.3.0-1ubuntu1~22.04.4
+    for package in libarchive13_*_arm64.deb libopenblas0-pthread_*_arm64.deb libgfortran5_*_arm64.deb; do
+        dpkg-deb -x "$package" .
+    done
+    ln -sfn openblas-pthread/libopenblas.so.0 usr/lib/aarch64-linux-gnu/libopenblas.so.0
+)
+```
+
+The image lacks `nvpmodel` and `tegrastats`. The Triton service mounts the board's executables and power-mode files read-only. `nvpmodel -q` can emit a warning about the absent container device-tree path and still reports the host power mode. The liveness check uses Python's standard library so it runs without installing an HTTP client in the image.
 
 ```bash
 export EDGE_UID=$(id -u) EDGE_GID=$(id -g)
 export EDGE_PROJECT="$PWD" EDGE_TRITON="$TRITON_HOME"
 docker compose -f deploy/phase7/compose.yaml config --quiet
-docker compose -f deploy/phase7/compose.yaml up
+# After approval for the image download.
+docker compose -f deploy/phase7/compose.yaml pull
+docker compose -f deploy/phase7/compose.yaml up -d --pull never --wait
 ```
 
-Use `config --quiet` to check the manifest and environment before pulling or starting. Verify that the container can resolve the Python stub, CUDA and TensorRT libraries and that the board telemetry tools are visible to the Python backend. A passing Compose syntax check only verifies configuration. The same output and on-device benchmark gates apply to this deployment.
+Use `config --quiet` to check the manifest and environment before pulling or starting. To run alongside an existing native server, set `TRITON_HTTP_PORT`, `TRITON_METRICS_PORT`, `EDGE_GRPC_PORT` and `EDGE_METRICS_PORT` to free loopback ports and give the Compose test a separate project name. Pass the selected gateway port to the replay script. Use the same benchmark gate for native and container runs.

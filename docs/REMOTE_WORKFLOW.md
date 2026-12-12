@@ -616,6 +616,8 @@ The benchmark checks the Phase 6.5 observation hashes, replays each validation s
 
 For the native Triton run, use the approved archive and isolated preflight in the deployment guide. Start the gateway with `--triton-port 8800` after Triton is live. Run the benchmark with a new output directory such as `artifacts/phase7/triton-loopback`. Start the WSL evaluator with `--cases 1 --output artifacts/phase7/triton-closed` to reproduce the four Triton trials. Unload the active profile before switching gateway backends.
 
+To repeat Docker validation, use the pinned image and project-local dependencies in the deployment guide. Select free loopback ports if the native deployment is running. On the Jetson, run `scripts.benchmark_edge` with the Docker gateway port, `--repeats 1 --profiles speed memory --board-sampling` and a fresh output directory. Repeat in the reverse order with another output directory. Each replay ends with neither profile loaded. The follow-up also used the WSL SSH bridge and the synchronous Object case at seed 6501 through the containerized gateway. [Compose instructions](../deploy/phase7/README.md) · [Follow-up results](PHASE7_EDGE_REPORT.md#unload-fix-and-docker-validation)
+
 ```powershell
 # Windows. Use the OpenSSH target variable from the private workflow above.
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18746:127.0.0.1:8746 $jetson

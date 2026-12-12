@@ -105,8 +105,12 @@ def _worker(pipe, profile, assets, engines):
         pipe.send((False, b"Policy initialization failed"))
     finally:
         try:
-            if policy is not None and policy.monitor is not None:
-                policy.stop_episode()
+            if policy is not None:
+                if policy.monitor is not None:
+                    policy.stop_episode()
+                if profile == "speed":
+                    policy.torch.cuda.synchronize()
+                    policy.policy.model.sample_actions.release()
         finally:
             pipe.close()
 
@@ -138,9 +142,20 @@ class WorkerRuntime:
         context = multiprocessing.get_context("spawn")
         self.pipe, child = context.Pipe()
         self.process = context.Process(target=_worker, args=(child, profile, self.assets, self.engines))
-        self.process.start()
-        child.close()
-        return json.loads(self._receive(120))
+        try:
+            self.process.start()
+        except Exception:
+            self.pipe.close()
+            self.process.close()
+            self.process = self.pipe = None
+            raise
+        finally:
+            child.close()
+        try:
+            return json.loads(self._receive(120))
+        except Exception:
+            self.unload()
+            raise
 
     def call(self, operation, payload=b""):
         self.pipe.send((operation, payload))
@@ -161,9 +176,11 @@ class WorkerRuntime:
             if self.process.is_alive():
                 self.process.kill()
         self.process.join()
+        exit_code = self.process.exitcode
         self.process.close()
         self.pipe.close()
         self.process = self.pipe = None
+        return exit_code
 
 
 class TritonRuntime:
@@ -244,17 +261,25 @@ class TritonRuntime:
 
 
 class TritonPolicy:
-    """Triton Python-backend adapter with one CPU instance hosting a CUDA policy."""
+    """Run the speed policy outside Triton's embedded interpreter."""
 
     def initialize(self, arguments):
-        isolate_policy_imports(Path(os.environ["VLA_PYTHON_SITE"]))
+        policy_site = Path(os.environ["VLA_PYTHON_SITE"])
+        isolate_policy_imports(policy_site)
         import numpy as np
         import triton_python_backend_utils as pb_utils
 
         profile = next(key for key, model in MODELS.items() if model == arguments["model_name"])
+        assets = Path(os.environ["VLA_ASSETS"])
         engines = os.environ.get("VLA_ENGINES")
-        self.policy = load_policy(profile, Path(os.environ["VLA_ASSETS"]), Path(engines) if engines else None)
-        self.profile = profile
+        if profile == "speed":
+            # Importing TensorRT inside this stub aborts at pybind11 shutdown.
+            worker_python = os.environ.get("VLA_PYTHON", str(policy_site.parents[2] / "bin/python"))
+            multiprocessing.set_executable(worker_python)
+            self.worker = WorkerRuntime(assets, Path(engines) if engines else None)
+            self.worker.load(profile)
+        else:
+            self.policy = load_policy(profile, assets, None)
         self.np, self.utils = np, pb_utils
 
     def execute(self, requests):
@@ -262,7 +287,10 @@ class TritonPolicy:
         for request in requests:
             try:
                 payload = self.utils.get_input_tensor_by_name(request, "REQUEST").as_numpy().tobytes()
-                reply = dispatch(self.policy, payload[0], payload[1:])
+                if hasattr(self, "worker"):
+                    reply = self.worker.call(payload[0], payload[1:])
+                else:
+                    reply = dispatch(self.policy, payload[0], payload[1:])
                 output = self.utils.Tensor("REPLY", self.np.frombuffer(reply, dtype=self.np.uint8).copy())
                 responses.append(self.utils.InferenceResponse(output_tensors=[output]))
             except Exception:
@@ -271,15 +299,16 @@ class TritonPolicy:
         return responses
 
     def finalize(self):
+        if hasattr(self, "worker"):
+            exit_code = self.worker.unload()
+            if exit_code not in (0, None):
+                raise RuntimeError(f"Speed policy worker exited with status {exit_code}")
         if hasattr(self, "policy"):
             if self.policy.monitor is not None:
                 self.policy.stop_episode()
             torch = self.policy.torch
             torch.cuda.synchronize()
-            if self.profile == "speed":
-                self.policy.policy.model.sample_actions.release()
             del self.policy
-            # The cached flow holds references back to the policy's model.
             gc.collect()
             torch.cuda.empty_cache()
 

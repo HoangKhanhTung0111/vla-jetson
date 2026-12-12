@@ -1,0 +1,257 @@
+{
+  "debugger": {
+    "torch_only": "normal exit",
+    "torch_plus_tensorrt_import": "SIGABRT in pybind11::finalize_interpreter",
+    "isolated_speed": "normal exit after 12 bitwise matches"
+  },
+  "native": {
+    "speed-memory": {
+      "predictions": 24,
+      "bitwise_fp32_match": true,
+      "profiles": {
+        "speed": {
+          "model": {
+            "mean_ms": 152.52813241666666,
+            "p50_ms": 151.9458995,
+            "p95_ms": 156.6862933,
+            "chunks_per_second": 6.5561676010577745
+          },
+          "rtt": {
+            "mean_ms": 173.48573033333332,
+            "p50_ms": 171.6456505,
+            "p95_ms": 180.30772234999998,
+            "chunks_per_second": 5.764162839667634
+          },
+          "gateway_ms": 6.097436000000002,
+          "switch_ms": 37584.196351,
+          "peak_shared_ram_mib": 7012
+        },
+        "memory": {
+          "model": {
+            "mean_ms": 1622.8599353333334,
+            "p50_ms": 1615.1686285,
+            "p95_ms": 1657.41652685,
+            "chunks_per_second": 0.6161961228000871
+          },
+          "rtt": {
+            "mean_ms": 1634.91579675,
+            "p50_ms": 1627.135229,
+            "p95_ms": 1669.386335,
+            "chunks_per_second": 0.6116522954808254
+          },
+          "gateway_ms": 4.169111416666681,
+          "switch_ms": 39094.548525,
+          "peak_shared_ram_mib": 5901
+        }
+      },
+      "final_unload_ms": 3336.635574
+    },
+    "memory-speed": {
+      "predictions": 24,
+      "bitwise_fp32_match": true,
+      "profiles": {
+        "speed": {
+          "model": {
+            "mean_ms": 149.7973305,
+            "p50_ms": 148.754108,
+            "p95_ms": 154.38666635,
+            "chunks_per_second": 6.675686386814483
+          },
+          "rtt": {
+            "mean_ms": 165.55509675,
+            "p50_ms": 163.059594,
+            "p95_ms": 175.6943401,
+            "chunks_per_second": 6.0402851958709025
+          },
+          "gateway_ms": 6.187640583333329,
+          "switch_ms": 40241.787677,
+          "peak_shared_ram_mib": 7481
+        },
+        "memory": {
+          "model": {
+            "mean_ms": 1576.93358375,
+            "p50_ms": 1575.051408,
+            "p95_ms": 1590.2953604,
+            "chunks_per_second": 0.6341421162595618
+          },
+          "rtt": {
+            "mean_ms": 1589.0642184166666,
+            "p50_ms": 1587.5203775,
+            "p95_ms": 1602.33290575,
+            "chunks_per_second": 0.6293011877118431
+          },
+          "gateway_ms": 4.283296666666634,
+          "switch_ms": 34050.874821,
+          "peak_shared_ram_mib": 5912
+        }
+      },
+      "final_unload_ms": 3240.475594
+    }
+  },
+  "compose": {
+    "speed-memory": {
+      "predictions": 24,
+      "bitwise_fp32_match": true,
+      "profiles": {
+        "speed": {
+          "model": {
+            "mean_ms": 147.612928,
+            "p50_ms": 147.3395425,
+            "p95_ms": 148.87643484999998,
+            "chunks_per_second": 6.774474387500803
+          },
+          "rtt": {
+            "mean_ms": 161.42147691666668,
+            "p50_ms": 161.0596385,
+            "p95_ms": 163.67541695,
+            "chunks_per_second": 6.194962523581958
+          },
+          "gateway_ms": 5.289227250000001,
+          "switch_ms": 35479.93686,
+          "peak_shared_ram_mib": 7606
+        },
+        "memory": {
+          "model": {
+            "mean_ms": 1602.9028019166667,
+            "p50_ms": 1599.081334,
+            "p95_ms": 1622.0382489,
+            "chunks_per_second": 0.6238681464679285
+          },
+          "rtt": {
+            "mean_ms": 1615.1674730833333,
+            "p50_ms": 1611.997116,
+            "p95_ms": 1633.8604556,
+            "chunks_per_second": 0.6191308434976177
+          },
+          "gateway_ms": 4.203999000000029,
+          "switch_ms": 37046.630893,
+          "peak_shared_ram_mib": 6511
+        }
+      },
+      "final_unload_ms": 3127.385097
+    },
+    "memory-speed": {
+      "predictions": 24,
+      "bitwise_fp32_match": true,
+      "profiles": {
+        "speed": {
+          "model": {
+            "mean_ms": 148.34629991666668,
+            "p50_ms": 148.33022,
+            "p95_ms": 149.9325814,
+            "chunks_per_second": 6.740983769475536
+          },
+          "rtt": {
+            "mean_ms": 162.63997775,
+            "p50_ms": 162.111491,
+            "p95_ms": 165.1285508,
+            "chunks_per_second": 6.148549783603251
+          },
+          "gateway_ms": 5.4060524166666655,
+          "switch_ms": 38303.795364,
+          "peak_shared_ram_mib": 7630
+        },
+        "memory": {
+          "model": {
+            "mean_ms": 1584.1588555,
+            "p50_ms": 1581.7579845,
+            "p95_ms": 1608.0904017999999,
+            "chunks_per_second": 0.6312498248064745
+          },
+          "rtt": {
+            "mean_ms": 1596.8432428333333,
+            "p50_ms": 1593.908618,
+            "p95_ms": 1620.53460155,
+            "chunks_per_second": 0.6262355459673462
+          },
+          "gateway_ms": 4.350887250000009,
+          "switch_ms": 33488.631464,
+          "peak_shared_ram_mib": 6460
+        }
+      },
+      "final_unload_ms": 3240.074105
+    }
+  },
+  "container": {
+    "image": "nvcr.io/nvidia/l4t-jetpack:r36.4.0",
+    "architecture": "arm64",
+    "digest": "sha256:34ccf0f3b63c6da9eee45f2e79de9bf7fdf3beda9abfd72bbf285ae9d40bb673",
+    "image_bytes": 9829083489,
+    "registry_layer_bytes": 5605228298
+  },
+  "compose_rollout": {
+    "suite": "libero_object",
+    "task_id": 0,
+    "init_state": 2,
+    "seed": 6501,
+    "actions_per_chunk": 4,
+    "steps": 151,
+    "success": true,
+    "matches_native_actions": true,
+    "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+    "jetson_seconds": 72.499726886,
+    "latencies": {
+      "inference_ms": {
+        "mean_ms": 147.9769325,
+        "p50_ms": 147.76233200000001,
+        "p95_ms": 150.45307645,
+        "chunks_per_second": 6.7578100390748395
+      },
+      "prepare_ms": {
+        "mean_ms": 4.656646289473684,
+        "p50_ms": 4.576578,
+        "p95_ms": 5.025096099999999,
+        "chunks_per_second": 214.7468237517831
+      },
+      "post_ms": {
+        "mean_ms": 0.7444691052631579,
+        "p50_ms": 0.6611755,
+        "p95_ms": 1.0897890000000001,
+        "chunks_per_second": 1343.239085316396
+      },
+      "server_ms": {
+        "mean_ms": 153.52331589473684,
+        "p50_ms": 153.2114325,
+        "p95_ms": 156.87301720000002,
+        "chunks_per_second": 6.513668586246856
+      },
+      "rtt_ms": {
+        "mean_ms": 1629.7868830526315,
+        "p50_ms": 1471.194964,
+        "p95_ms": 2703.0045303499987,
+        "chunks_per_second": 0.6135771556382728
+      },
+      "edge_service_ms": {
+        "mean_ms": 159.08008936842106,
+        "p50_ms": 158.7822305,
+        "p95_ms": 162.5014827,
+        "chunks_per_second": 6.286141804233294
+      },
+      "physics_and_render_ms": {
+        "mean_ms": 93.94238405960265,
+        "p50_ms": 66.082306,
+        "p95_ms": 104.6433285,
+        "chunks_per_second": 10.644822462303495
+      },
+      "loop_ms": {
+        "mean_ms": 508.507568013245,
+        "p50_ms": 79.763976,
+        "p95_ms": 2215.112405,
+        "chunks_per_second": 1.9665390702188192
+      },
+      "prediction_wait_ms": {
+        "mean_ms": 1630.2746296842106,
+        "p50_ms": 1471.6424845,
+        "p95_ms": 2703.7729638999986,
+        "chunks_per_second": 0.6133935852229407
+      }
+    },
+    "peak_shared_ram_mib": 7445,
+    "board_energy_estimate": {
+      "estimated_board_joules": 659.1307544770386,
+      "estimated_joules_per_chunk": 17.345546170448387,
+      "interior_coverage_fraction": 0.9980441075561157,
+      "max_gap_ms": 116.618067
+    }
+  }
+}
