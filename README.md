@@ -77,6 +77,8 @@ The Panda simulator uses `HuggingFaceVLA/smolvla_libero`, two RGB views, eight s
 
 In a separate **100-pair LIBERO-Object evaluation**, original PyTorch on an RTX 4050 succeeded in **91/100** episodes and Speed-first on the Jetson succeeded in **94/100**. Both used ten canonical tasks, ten identical starts per task, matched initial noise and ten actions before replanning. The benchmark page lists success by task and keeps this study separate from the four-episode Phase 6.5 pilot. [Episode results and protocol](docs/LIBERO_OBJECT_EVALUATION.md) · [Public benchmark comparison](https://hoangkhanhtung0111.github.io/vla-jetson/benchmarks.html)
 
+The next language-grounding studies are specified in the [LIBERO-CF and training-free CAG plan](docs/LIBERO_CF_CAG_PLAN.md) and [LangGap LoRA feasibility report](docs/LANGGAP_LORA_FEASIBILITY.md).
+
 | Phase 6.5 configuration | Model ms/chunk | Peak board RAM (MiB) | Traced steady CUDA (GiB) | Deployable GB | Est. board J/chunk | FP16 drift MAE | Held-out success |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | PyTorch FP16 | 1,492.96 | 6,149 | 1.569 | 1.22 | 17.23 | 0.00000 | 2/4 |

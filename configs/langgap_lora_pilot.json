@@ -1,0 +1,25 @@
+{
+  "dataset": {
+    "repo_id": "local/langgap-object-train",
+    "root": "artifacts/langgap/train-only-v3",
+    "video_backend": "pyav"
+  },
+  "job_name": "langgap-object-lora-r4",
+  "output_dir": "artifacts/langgap/pilot-r4",
+  "seed": 42,
+  "batch_size": 1,
+  "num_workers": 0,
+  "steps": 500,
+  "eval_freq": 0,
+  "log_freq": 10,
+  "save_freq": 250,
+  "save_checkpoint": true,
+  "use_policy_training_preset": true,
+  "wandb": {"enable": false},
+  "peft": {
+    "method_type": "LORA",
+    "r": 4,
+    "target_modules": "model\\.vlm_with_expert\\.lm_expert\\..*\\.(q_proj|v_proj)",
+    "full_training_modules": []
+  }
+}
