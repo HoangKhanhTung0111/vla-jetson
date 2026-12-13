@@ -12,7 +12,7 @@
 <body>
   <header>
     <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>JETSON <strong>EDGE</strong></span></div>
-    <div class="services"><span id="gateway" class="pill">Gateway · —</span><span id="triton" class="pill">Triton · —</span></div>
+    <div class="services"><a class="monitor-link" href="/benchmarks.html">Benchmarks</a><span id="gateway" class="pill">Gateway · —</span><span id="triton" class="pill">Triton · —</span></div>
   </header>
   <main>
     <section id="playground" class="playground" aria-labelledby="playground-title" hidden>
@@ -35,12 +35,13 @@
         </article>
         <article class="panel playground-controls">
           <div class="panel-head"><h2>Run a task</h2><span id="pg-runner" class="pill">WSL · Connecting</span></div>
-          <label for="pg-task">LIBERO task</label><select id="pg-task" disabled></select>
+          <label for="pg-task">LIBERO task</label><select id="pg-task" aria-describedby="pg-canonical pg-protocol" disabled></select>
+          <p class="detail" id="pg-canonical"></p>
           <p class="detail" id="pg-protocol"></p>
           <label for="pg-profile">Deployment profile</label><select id="pg-profile" disabled><option value="speed">Speed-first · TensorRT</option><option value="memory">Memory-first · PyTorch FP16</option></select>
           <label for="pg-instruction">Your instruction <span class="optional">Optional</span></label>
           <input id="pg-instruction" type="text" maxlength="512" placeholder="Use the default LIBERO instruction" aria-describedby="pg-instruction-note" disabled>
-          <p id="pg-instruction-note" class="detail">Try a short English command using objects in the scene. Success uses the selected task’s original goal.</p>
+          <p id="pg-instruction-note" class="detail">Leave blank to use the original instruction. Custom text changes the command sent to the model. Success still scores the selected scene’s original target.</p>
           <div class="playground-actions">
             <button id="pg-start" class="text-button primary" disabled>Start simulation</button>
             <button id="pg-stop" class="text-button" disabled>Stop</button>

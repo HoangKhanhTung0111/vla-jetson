@@ -4,7 +4,7 @@ This project asks which model and runtime optimizations improve vision-language-
 
 **[Open the public portfolio demo ↗](https://hoangkhanhtung0111.github.io/vla-jetson/)** · Read-only replay with actual LIBERO footage, recorded Jetson telemetry, and benchmark comparisons. No login or Jetson required.
 
-The authenticated Jetson dashboard also includes a [private VLA Playground](docs/PLAYGROUND.md) for running the simulator, viewing both cameras, and comparing deployment profiles on matched tasks.
+The authenticated Jetson dashboard also includes a [private VLA Playground](docs/PLAYGROUND.md) with all ten standard LIBERO-Object scenes, both cameras, and matched deployment-profile comparisons.
 
 - **6.60× FP16 model speedup** on 12 matched LIBERO inputs. PyTorch averaged 1,492.88 ms per chunk and TensorRT FP16 averaged 226.17 ms. [Phase 6 results](docs/PHASE6_TENSORRT_REPORT.md#matched-jetson-validation) · [Timing evidence](docs/data/phase9/libero.json)
 - **146.66 ms per chunk** for the fastest validated LIBERO configuration in the repeated Phase 6.5 study. It combines selective native W8A8, an expert CUDA Graph, and five denoising updates. The matching TensorRT FP16 graph and schedule measured 148.87 ms by the same estimator. [Phase 6.5 results](docs/PHASE6_5_PARETO_REPORT.md#repeated-jetson-timing-results) · [Pareto data](docs/data/phase65-final.json)
@@ -74,6 +74,8 @@ These are storage and allocator measurements on the same windows and initial noi
 ## LIBERO · Runtime optimization and deployment trade-offs
 
 The Panda simulator uses `HuggingFaceVLA/smolvla_libero`, two RGB views, eight state values and seven relative control values. It is a separate checkpoint, robot and metric scale from SO-100. Phase 6 tests the FP16 backend change before adding verified native INT8. Phase 6.5 repeats the same 12 offline validation inputs three times per configuration. Closed-loop results come from a separate matched set of four held-out episodes for the four selected runtimes. [Checkpoint contract](docs/PHASE5_LIBERO_REPORT.md#checkpoint-and-simulator-contract) · [Matched protocol](docs/PHASE6_5_PARETO_REPORT.md#matched-protocol)
+
+In a separate **100-pair LIBERO-Object evaluation**, original PyTorch on an RTX 4050 succeeded in **91/100** episodes and Speed-first on the Jetson succeeded in **94/100**. Both used ten canonical tasks, ten identical starts per task, matched initial noise and ten actions before replanning. The benchmark page lists success by task and keeps this study separate from the four-episode Phase 6.5 pilot. [Episode results and protocol](docs/LIBERO_OBJECT_EVALUATION.md) · [Public benchmark comparison](https://hoangkhanhtung0111.github.io/vla-jetson/benchmarks.html)
 
 | Phase 6.5 configuration | Model ms/chunk | Peak board RAM (MiB) | Traced steady CUDA (GiB) | Deployable GB | Est. board J/chunk | FP16 drift MAE | Held-out success |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -9,10 +9,15 @@ on:
       - scripts/build_portfolio_demo.py
       - docs/data/phase8/rollout-*
       - docs/data/phase65-final.json
+      - docs/data/libero-object-100.json
       - docs/media/**
       - vla_jetson/monitor_metrics.py
       - vla_jetson/tegrastats.py
+      - vla_jetson/libero_assets.py
+      - vla_jetson/playground.py
+      - vla_jetson/benchmark_data.py
       - vla_jetson/dashboard_web/style.css
+      - vla_jetson/dashboard_web/benchmarks.*
   workflow_dispatch:
 
 permissions:

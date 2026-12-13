@@ -106,6 +106,12 @@ class DashboardTests(unittest.TestCase):
             payload = json.dumps({"profile": "speed"})
             self.assertEqual(request("GET", "/api/snapshot")[0], 401)
             self.assertEqual(request("GET", "/api/snapshot", headers)[0], 200)
+            self.assertEqual(request("GET", "/benchmarks.html")[0], 401)
+            self.assertEqual(request("GET", "/benchmark-data.json")[0], 401)
+            self.assertEqual(request("GET", "/benchmarks.html", headers)[0], 200)
+            status, data = request("GET", "/benchmark-data.json", headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(json.loads(data)["runtime"]), 4)
             self.assertEqual(request("POST", "/api/profile", headers, payload)[0], 403)
             headers |= {"Content-Type": "application/json", "X-Edge-Request": "1"}
             self.assertEqual(request("POST", "/api/profile", headers | {"Origin": "https://outside.example"},

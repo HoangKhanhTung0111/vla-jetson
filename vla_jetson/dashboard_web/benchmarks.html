@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>LIBERO benchmark comparison · Jetson Edge</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="benchmarks.css">
+  <script src="benchmarks.js" defer></script>
+</head>
+<body>
+  <header><a href="./" class="brand"><span class="mark" aria-hidden="true">◇</span> JETSON <strong>EDGE</strong></a><a href="./">Back to overview</a></header>
+  <main class="benchmark-page">
+    <div class="intro">
+      <div><p class="context">RECORDED BENCHMARKS · LIBERO</p><h1>Deployment comparison</h1></div>
+    </div>
+    <p id="benchmark-error" class="detail" role="status" hidden>Benchmark data could not be loaded.</p>
+    <section class="panel" aria-labelledby="jetson-results">
+      <div class="panel-head"><h2 id="jetson-results">Matched Jetson measurements</h2><span class="pill">Phase 6.5</span></div>
+      <p class="detail">One pinned SmolVLA checkpoint and one Orin NX in MAXN. Timing and energy use 12 identical input windows in three rounds. The success column uses four separate matched, held-out simulation episodes per configuration.</p>
+      <div class="benchmark-scroll" tabindex="0" role="region" aria-label="Matched Jetson measurements table">
+        <table>
+          <thead><tr><th scope="col">Configuration</th><th scope="col">Model ms/chunk</th><th scope="col">Peak board RAM (MiB)</th><th scope="col">Steady CUDA (GiB)</th><th scope="col">Deployable storage (GB)</th><th scope="col">Est. board J/chunk</th><th scope="col">Held-out success</th></tr></thead>
+          <tbody id="runtime-results"></tbody>
+        </table>
+      </div>
+      <dl class="benchmark-method">
+        <div><dt>Latency</dt><dd>Median of three round means. Each row uses the same action windows and initial noise.</dd></div>
+        <div><dt>Runtime memory</dt><dd>Whole-board RAM sampled by tegrastats and steady allocations traced with Nsight, including TensorRT. Both draw from shared physical RAM and overlap.</dd></div>
+        <div><dt>Storage and energy</dt><dd>Deployable storage includes checkpoint, processing files and required engines. Energy is estimated by integrating measured board input power.</dd></div>
+      </dl>
+      <a href="https://github.com/HoangKhanhTung0111/vla-jetson/blob/main/docs/PHASE6_5_PARETO_REPORT.md">Phase 6.5 protocol and evidence ↗</a>
+    </section>
+    <section class="panel" aria-labelledby="object-results">
+      <div class="panel-head"><h2 id="object-results">LIBERO-Object · 100 paired episodes</h2><span class="pill">Closed-loop success</span></div>
+      <p class="detail">Ten original tasks with ten fixed starts each. Both arms used canonical instructions, matching seeds and initial noise, horizon 10, and a 280-step cap. The reference ran on an RTX 4050, and Speed-first ran on Jetson. This evaluation records task outcomes.</p>
+      <div class="benchmark-scroll" tabindex="0" role="region" aria-label="LIBERO-Object success by task">
+        <table>
+          <thead><tr><th scope="col">Target object</th><th scope="col">Original PyTorch</th><th scope="col">Speed-first</th></tr></thead>
+          <tbody id="object-outcomes"></tbody>
+          <tfoot id="object-totals"></tfoot>
+        </table>
+      </div>
+      <a href="https://github.com/HoangKhanhTung0111/vla-jetson/blob/main/docs/LIBERO_OBJECT_EVALUATION.md">Evaluation protocol and episode evidence ↗</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -81,7 +81,7 @@ function showBenchmarks(benchmarks) {
   }
 }
 
-function loadReplay({summary, board, steps, benchmarks}) {
+function loadReplay({summary, board, steps, benchmarks, object_audit}) {
   text("outcome", summary.success ? "Succeeded" : "Ended");
   text("steps-summary", `${summary.steps} steps · ${summary.trial_limit}-step cap`);
   text("wall", format(summary.wall_seconds, 2, " s"));
@@ -92,6 +92,9 @@ function loadReplay({summary, board, steps, benchmarks}) {
   text("run-config", `Seed ${summary.seed} · Initial state ${summary.init_state} · ${summary.actions_per_chunk} actions per chunk · ${summary.fps} Hz video`);
   element("step-progress").max = summary.steps;
   showBenchmarks(benchmarks);
+  text("object-audit-summary", `Original PyTorch on RTX 4050: ${object_audit.reference_successes}/${object_audit.episodes}. ` +
+    `Speed-first on Jetson: ${object_audit.speed_successes}/${object_audit.episodes}. ` +
+    "Ten canonical tasks, ten matched starts per task, and ten actions before replanning.");
 
   const predictions = steps.filter(row => "model" in row);
   const clientDuration = steps.at(-1).ms;

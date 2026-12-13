@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from shutil import copyfile
 
+from vla_jetson.benchmark_data import benchmark_data
 from vla_jetson.monitor_metrics import hardware
 
 
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/data/phase8"
 PAGES_FILES = ("index.html", "replay.css", "replay.js", "rollout-poster.jpg", "architecture.svg")
 MEDIA = ("phase8-libero.mp4", "phase8-demo.mp4", "phase5-libero-jetson.gif", "phase65-pareto.svg")
-BENCHMARKS = ("torch", "trt-fp16", "trt-graph-five", "selective-graph-five")
+BENCHMARK_PAGE = ("benchmarks.html", "benchmarks.js", "benchmarks.css", "style.css")
 
 
 def read_csv(name):
@@ -47,13 +48,6 @@ def trace():
                "board_duration_ms": summary["policy"]["duration_ms"]}, "board": board, "steps": steps}
 
 
-def performance():
-    source = json.loads((ROOT / "docs/data/phase65-final.json").read_text(encoding="utf-8"))
-    rows = {row["id"]: row for row in source["rows"]}
-    columns = ("label", "latency_ms", "gpu_active_bytes", "energy_j_per_chunk", "task_successes", "task_episodes")
-    return [{"id": key, **{column: rows[key][column] for column in columns}} for key in BENCHMARKS]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -67,9 +61,13 @@ def main():
         copyfile(ROOT / "portfolio" / filename, target / filename)
     for filename in MEDIA:
         copyfile(ROOT / "docs/media" / filename, assets / filename)
-    copyfile(ROOT / "vla_jetson/dashboard_web/style.css", site / "dashboard.css")
+    for filename in BENCHMARK_PAGE:
+        copyfile(ROOT / "vla_jetson/dashboard_web" / filename, site / filename)
     (site / ".nojekyll").touch()
-    (site / "replay.json").write_text(json.dumps(trace() | {"benchmarks": performance()}, allow_nan=False,
+    data = benchmark_data()
+    (site / "benchmark-data.json").write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8")
+    (site / "replay.json").write_text(json.dumps(trace() | {"benchmarks": data["runtime"],
+                                                         "object_audit": data["object_quality"]["totals"]}, allow_nan=False,
                                                 separators=(",", ":")) + "\n", encoding="utf-8")
 
 

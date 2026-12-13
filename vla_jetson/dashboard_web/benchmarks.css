@@ -1,0 +1,10 @@
+body a { color: var(--green); }
+header .brand { text-decoration: none; color: inherit; }
+.benchmark-page { display: grid; gap: 1.25rem; }
+.benchmark-scroll { overflow-x: auto; margin: 1rem 0; }
+.benchmark-scroll table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.benchmark-scroll th, .benchmark-scroll td { padding: .65rem .75rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.benchmark-scroll tr > :first-child { text-align: left; }
+.benchmark-method { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; }
+.benchmark-method dt { font-weight: 650; }
+.benchmark-method dd { margin: .35rem 0 0; color: var(--muted); }

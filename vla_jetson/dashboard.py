@@ -22,6 +22,7 @@ from urllib.request import urlopen
 import grpc
 
 from . import edge_pb2 as pb
+from .benchmark_data import benchmark_data
 from .edge_client import EdgeClient
 from .edge_telemetry import WINDOW, distribution
 from .libero_wire import json_bytes
@@ -30,6 +31,10 @@ from .playground import Conflict, Playground, REPORT_LIMIT, read_bearer
 
 LOG = logging.getLogger(__name__)
 WEB = Path(__file__).with_name("dashboard_web")
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css"), "/playground.js": ("playground.js", "text/javascript"),
+          "/playground.css": ("playground.css", "text/css"), "/benchmarks.html": ("benchmarks.html", "text/html"),
+          "/benchmarks.css": ("benchmarks.css", "text/css"), "/benchmarks.js": ("benchmarks.js", "text/javascript")}
 PROFILES = {"speed": pb.SPEED, "memory": pb.MEMORY, "unloaded": pb.UNLOADED}
 PERIOD = 2.0
 RETENTION = 24 * 3600
@@ -294,11 +299,16 @@ class Handler(BaseHTTPRequestHandler):
                 view = playground.view()
                 snapshot = self.server.collector.latest or {}
                 self._json(200, view | {"board": snapshot.get("board"), "gateway": snapshot.get("gateway")})
-        elif path.path in ("/", "/app.js", "/style.css", "/playground.js", "/playground.css"):
-            filename, content = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-                                 "/style.css": ("style.css", "text/css"),
-                                 "/playground.js": ("playground.js", "text/javascript"),
-                                 "/playground.css": ("playground.css", "text/css")}[path.path]
+        elif path.path == "/benchmark-data.json":
+            try:
+                benchmarks = benchmark_data()
+            except (OSError, ValueError, KeyError, TypeError):
+                LOG.exception("Could not load the published benchmark receipt")
+                self._json(503, {"error": "Benchmark data unavailable"})
+            else:
+                self._json(200, benchmarks)
+        elif path.path in STATIC:
+            filename, content = STATIC[path.path]
             self._respond(200, (WEB / filename).read_bytes(), content + "; charset=utf-8")
         else:
             self._json(404, {"error": "Not found"})

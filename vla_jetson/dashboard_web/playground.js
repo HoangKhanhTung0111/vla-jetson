@@ -36,7 +36,10 @@
       return tr;
     }));
     const selected = state.tasks[task.value];
-    if (selected) text("pg-protocol", `Seed ${selected.seed} · Initial state ${selected.init_state} · Horizon ${selected.horizon}`);
+    if (selected) {
+      text("pg-protocol", `Seed ${selected.seed} · Initial state ${selected.init_state} · Horizon ${selected.horizon}`);
+      text("pg-canonical", selected.instruction ?? "Uses the selected scene’s original LIBERO instruction.");
+    }
   }
 
   function render() {
@@ -101,7 +104,17 @@
       if (!reply.ok) throw new Error("Dashboard connection interrupted");
       state = await reply.json();
       if (!task.options.length) {
-        for (const [key, value] of Object.entries(state.tasks)) task.add(new Option(value.label, key));
+        const objects = document.createElement("optgroup");
+        objects.label = "LIBERO-Object · Put in the basket";
+        for (const [key, value] of Object.entries(state.tasks)) {
+          const option = new Option(value.label, key);
+          if (value.suite === "libero_object") objects.append(option);
+          else task.add(option);
+        }
+        if (objects.children.length) {
+          task.prepend(objects);
+          task.value = "object";
+        }
       }
       render();
     } catch {

@@ -4,6 +4,8 @@ Open the same authenticated dashboard address while its private services are run
 
 Complete the selected task with both profiles to populate the comparison. Each available task uses a fixed seed, initial state, four-action execution horizon and a 280-step cap. The table shows the latest completed result for each profile and verifies that both received identical initial observations. The two profiles can subsequently take different actions and visit different states. A completed episode can reach the step cap without success. A stopped episode does not fill a comparison row.
 
+The Object group contains all ten stock tasks in LIBERO order: alphabet soup, cream cheese, salad dressing, BBQ sauce, ketchup, tomato sauce, butter, milk, chocolate pudding, and orange juice. Each choice loads its own original scene and goal. The selector shows the canonical instruction and uses it when the custom field is blank. The original Spatial preset is also available.
+
 ### Try your own instruction
 
 Enter a short instruction in **Your instruction** to send that text to SmolVLA with each observation. For Object, try `Pick up the soup can and put it in the basket.` Leave the field blank to use the original LIBERO wording. The local tokenizer checks the stored checkpoint's 48-token limit before loading a profile. Custom runs keep their own outcome and timing and leave the matched comparison rows intact.
@@ -53,3 +55,5 @@ An authenticated browser reset both the Spatial and Object scenes, viewed live c
 | --- | --- | ---: | ---: | ---: |
 | Speed-first | Success | 151 | 28.82 s | 147.73 ms |
 | Memory-first | Success | 137 | 84.68 s | 1,588.92 ms |
+
+The expanded selector was checked against all ten stock simulator resets, canonical prompt strings and basket predicates. A browser-controlled Speed-first rollout of the cream cheese scene reached its goal in 126 steps. [Expansion validation](data/playground-object-expansion.json)

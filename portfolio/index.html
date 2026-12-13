@@ -6,7 +6,7 @@
   <meta name="description" content="Recorded SmolVLA robotics rollout, Jetson metrics, and matched benchmark results.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>SmolVLA Edge Replay · Jetson Orin NX</title>
-  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="replay.css">
   <script src="replay.js" defer></script>
 </head>
@@ -14,7 +14,7 @@
   <header>
     <a href="#replay" class="brand"><span class="mark" aria-hidden="true">◇</span>JETSON <strong>EDGE</strong></a>
     <nav aria-label="Portfolio sections">
-      <a href="#replay">Replay</a><a href="#benchmarks">Benchmarks</a><a href="#architecture">Architecture</a>
+      <a href="#replay">Replay</a><a href="benchmarks.html">Benchmarks</a><a href="#architecture">Architecture</a>
       <a class="source" href="https://github.com/HoangKhanhTung0111/vla-jetson">GitHub ↗</a>
     </nav>
   </header>
@@ -78,6 +78,9 @@
       <div class="table-scroll">
         <table><thead><tr><th scope="col">Configuration</th><th scope="col">Model ms/chunk</th><th scope="col">Steady CUDA GiB</th><th scope="col">Est. board J/chunk</th><th scope="col">Successes</th></tr></thead><tbody id="benchmark-rows"></tbody></table>
       </div>
+      <h3>Standard LIBERO-Object evaluation</h3>
+      <p id="object-audit-summary" class="detail">Ten original tasks, each evaluated from ten fixed starts.</p>
+      <a class="reference" href="benchmarks.html#object-results">View all task outcomes and the full runtime comparison ↗</a>
       <details class="pareto"><summary>View the measured Pareto plots</summary><img src="assets/phase65-pareto.svg" loading="lazy" alt="Measured Phase 6.5 Pareto plots for memory, action drift, task success and energy"></details>
       <a class="reference" href="https://github.com/HoangKhanhTung0111/vla-jetson/blob/main/docs/PHASE6_5_PARETO_REPORT.md">Benchmark methodology and evidence ↗</a>
     </section>

@@ -21,12 +21,26 @@ class Case:
     init_state: int = 2
     horizon: int = 4
     limit: int = 280
+    instruction: str | None = None
 
 
-CASES = {
-    "object": Case("libero_object", "Object · Soup can into the basket", 6501),
-    "spatial": Case("libero_spatial", "Spatial · Black bowl onto the plate", 6502),
-}
+# Task IDs follow the stock LIBERO order. Keep the original `object` ID for saved results.
+OBJECT_TASKS = (
+    ("object", "alphabet soup"),
+    ("object-cream-cheese", "cream cheese"),
+    ("object-salad-dressing", "salad dressing"),
+    ("object-bbq-sauce", "bbq sauce"),
+    ("object-ketchup", "ketchup"),
+    ("object-tomato-sauce", "tomato sauce"),
+    ("object-butter", "butter"),
+    ("object-milk", "milk"),
+    ("object-chocolate-pudding", "chocolate pudding"),
+    ("object-orange-juice", "orange juice"),
+)
+CASES = {key: Case("libero_object", name.capitalize(), 6501, task_id=task_id,
+                   instruction=f"pick up the {name} and place it in the basket")
+         for task_id, (key, name) in enumerate(OBJECT_TASKS)}
+CASES["spatial"] = Case("libero_spatial", "Spatial · Black bowl onto the plate", 6502)
 PROFILES = {"speed": ("trt-selective-graph-expert", 5), "memory": ("torch", 10)}
 FRAME_LIMIT = 65_536
 REPORT_LIMIT = 96_000
@@ -102,7 +116,8 @@ class Playground:
             return {"connected": monotonic() - self.last_seen <= HEARTBEAT,
                     "job": self.job.copy() if self.job else None,
                     "frame_revision": self.frame_revision if self.frame is not None else None,
-                    "tasks": {key: {"label": case.label, "seed": case.seed, "init_state": case.init_state,
+                    "tasks": {key: {"label": case.label, "suite": case.suite, "task_id": case.task_id,
+                                   "instruction": case.instruction, "seed": case.seed, "init_state": case.init_state,
                                    "horizon": case.horizon, "limit": case.limit} for key, case in CASES.items()},
                     "results": {key: rows.copy() for key, rows in self.results.items()}}
 

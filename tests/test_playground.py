@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from vla_jetson.playground import Conflict, Playground, normalize_instruction
+from vla_jetson.playground import CASES, Conflict, Playground, normalize_instruction
 
 
 class PlaygroundTests(unittest.TestCase):
@@ -43,6 +43,23 @@ class PlaygroundTests(unittest.TestCase):
         self.assertIsNone(self.exchange(self.report(job, "ready", frame=b64encode(jpeg).decode())))
         self.assertEqual(self.broker.preview(), jpeg)
         self.assertEqual(self.broker.view()["job"]["step"], 0)
+
+    def test_all_stock_object_tasks_are_selectable_without_a_prompt_override(self):
+        stock = ("alphabet soup", "cream cheese", "salad dressing", "bbq sauce", "ketchup", "tomato sauce",
+                 "butter", "milk", "chocolate pudding", "orange juice")
+        tasks = {key: case for key, case in CASES.items() if case.suite == "libero_object"}
+        self.assertEqual([case.task_id for case in tasks.values()], list(range(10)))
+        self.assertEqual(next(iter(tasks)), "object")
+        self.exchange()
+        for key, name in zip(tasks, stock, strict=True):
+            with self.subTest(task=key):
+                self.assertEqual(self.broker.view()["tasks"][key]["instruction"],
+                                 f"pick up the {name} and place it in the basket")
+                self.broker.command({"command": "start", "task": key, "profile": "speed"})
+                job = self.exchange()
+                self.assertEqual(job["task"], key)
+                self.assertNotIn("instruction", job)
+                self.assertIsNone(self.exchange(self.report(job, "stopped")))
 
     def test_stop_and_stale_report_do_not_replace_results(self):
         self.exchange()

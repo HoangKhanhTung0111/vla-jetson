@@ -1,0 +1,16 @@
+{
+  "suite": "libero_object",
+  "stock_scene_resets_verified": 10,
+  "browser_rollout": {
+    "task_id": 1,
+    "instruction": "pick up the cream cheese and place it in the basket",
+    "profile": "speed",
+    "seed": 6501,
+    "init_state": 2,
+    "actions_per_chunk": 4,
+    "initial_observation_sha256": "c5fb450d2a736d7be2bf72cc5669da8820cbb59fc146a19aa1c649baa20449a7",
+    "steps": 126,
+    "success": true,
+    "mean_model_ms": 147.72460471875
+  }
+}
