@@ -1,0 +1,60 @@
+{
+  "device": "NVIDIA Jetson Orin NX 16GB",
+  "backend": "Triton 2.49 over gRPC",
+  "simulator_host": "WSL LIBERO/MuJoCo",
+  "browser_validation": {
+    "spatial_reset": true,
+    "object_reset": true,
+    "live_jpeg": true,
+    "matched_table": true,
+    "object_stop_steps": 25
+  },
+  "protocol": {
+    "suite": "libero_object",
+    "task_id": 0,
+    "seed": 6501,
+    "init_state": 2,
+    "execution_horizon": 4,
+    "max_steps": 280
+  },
+  "profiles": {
+    "memory": {
+      "success": true,
+      "steps": 137,
+      "simulator_wall_s": 84.681335703,
+      "model_latency_ms": {
+        "mean_ms": 1588.9227290285714,
+        "p50_ms": 1586.692698,
+        "p95_ms": 1600.9590908999999,
+        "chunks_per_second": 0.6293572253267317
+      },
+      "client_rtt_ms": {
+        "mean_ms": 2193.5078175142858,
+        "p50_ms": 2191.245387,
+        "p95_ms": 2324.6041969,
+        "chunks_per_second": 0.45589078462150834
+      },
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "matches_phase65_executed_actions_bitwise": true
+    },
+    "speed": {
+      "success": true,
+      "steps": 151,
+      "simulator_wall_s": 28.824724605,
+      "model_latency_ms": {
+        "mean_ms": 147.72612405263158,
+        "p50_ms": 147.79918600000002,
+        "p95_ms": 148.5940345,
+        "chunks_per_second": 6.769283404766796
+      },
+      "client_rtt_ms": {
+        "mean_ms": 520.3142430263158,
+        "p50_ms": 475.92116699999997,
+        "p95_ms": 755.19868115,
+        "chunks_per_second": 1.921915483580993
+      },
+      "initial_observation_sha256": "1c8d441021fa719fd336fae0c5f31ea6e7bff3a23944bb06065906fca69f632b",
+      "matches_phase65_executed_actions_bitwise": true
+    }
+  }
+}

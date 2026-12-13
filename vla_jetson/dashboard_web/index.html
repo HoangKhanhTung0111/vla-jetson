@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Jetson Edge Monitor</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/playground.css">
   <script src="/app.js" defer></script>
+  <script src="/playground.js" defer></script>
 </head>
 <body>
   <header>
@@ -13,7 +15,49 @@
     <div class="services"><span id="gateway" class="pill">Gateway · —</span><span id="triton" class="pill">Triton · —</span></div>
   </header>
   <main>
-    <section class="intro">
+    <section id="playground" class="playground" aria-labelledby="playground-title" hidden>
+      <div class="intro">
+        <div><p class="context">LIBERO · JETSON ORIN NX</p><h1 id="playground-title">Interactive VLA Playground</h1></div>
+        <a class="monitor-link" href="#monitor">Hardware history ↓</a>
+      </div>
+      <div class="workspace playground-layout">
+        <article class="panel">
+          <div class="panel-head"><h2>Simulation preview</h2><span id="pg-stage" class="pill">Idle</span></div>
+          <figure class="playground-preview">
+            <div class="preview-viewport">
+              <p id="pg-empty" class="detail">Start a task or reset the scene to see the simulator.</p>
+              <img id="pg-frame" alt="Live LIBERO simulation, agent camera on the left and wrist camera on the right" hidden>
+            </div>
+            <figcaption><span>Agent camera</span><span>Wrist camera</span></figcaption>
+          </figure>
+          <div class="progress"><progress id="pg-progress" aria-label="Simulation progress" value="0" max="1"></progress><strong id="pg-steps">—</strong></div>
+          <p class="detail" id="pg-outcome" role="status"></p>
+        </article>
+        <article class="panel playground-controls">
+          <div class="panel-head"><h2>Run a task</h2><span id="pg-runner" class="pill">WSL · Connecting</span></div>
+          <label for="pg-task">LIBERO task</label><select id="pg-task" disabled></select>
+          <p class="detail" id="pg-protocol"></p>
+          <label for="pg-profile">Deployment profile</label><select id="pg-profile" disabled><option value="speed">Speed-first · TensorRT</option><option value="memory">Memory-first · PyTorch FP16</option></select>
+          <div class="playground-actions">
+            <button id="pg-start" class="text-button primary" disabled>Start simulation</button>
+            <button id="pg-stop" class="text-button" disabled>Stop</button>
+            <button id="pg-reset" class="text-button" disabled>Reset simulation</button>
+          </div>
+          <p class="detail" id="pg-details" role="status"></p>
+          <dl class="grid-stats" aria-label="Live task and hardware metrics">
+            <div><dt>Model latency</dt><dd id="pg-latency">—</dd></div><div><dt>Client RTT</dt><dd id="pg-rtt">—</dd></div>
+            <div><dt>GPU utilization</dt><dd id="pg-gpu">—</dd></div><div><dt>Shared RAM used</dt><dd id="pg-ram">—</dd></div>
+            <div><dt>Board input power</dt><dd id="pg-power">—</dd></div><div><dt>GPU temperature</dt><dd id="pg-temp">—</dd></div>
+          </dl>
+        </article>
+      </div>
+      <article class="panel playground-comparison">
+        <div class="panel-head"><h2>Matched profile comparison</h2><span id="pg-match" class="pill">Awaiting runs</span></div>
+        <p class="detail" id="pg-comparison-note">Complete the selected task with both profiles to compare them.</p>
+        <div class="comparison-scroll"><table><thead><tr><th scope="col">Profile</th><th scope="col">Outcome</th><th scope="col">Steps</th><th scope="col">Simulator wall time</th><th scope="col">Mean model latency</th><th scope="col">Mean client RTT</th></tr></thead><tbody id="pg-results"></tbody></table></div>
+      </article>
+    </section>
+    <section class="intro" id="monitor">
       <div><p class="context">ORIN NX · 16 GB</p><h1>Edge monitor</h1></div>
       <div class="range"><span id="freshness" role="status">Waiting for telemetry</span>
         <label for="range" class="sr">History window</label>

@@ -1,2 +1,3 @@
 /scripts/run_phase45.sh text eol=lf
 /deploy/phase7/*.sh text eol=lf
+/scripts/run_playground_wsl.sh text eol=lf

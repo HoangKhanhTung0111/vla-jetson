@@ -13,6 +13,7 @@ from unittest.mock import Mock
 
 from vla_jetson.edge_telemetry import GatewayTelemetry
 from vla_jetson.monitor_metrics import hardware, triton_metrics
+from vla_jetson.playground import Playground
 
 try:
     import grpc
@@ -117,3 +118,38 @@ class DashboardTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_playground_separates_runner_and_operator_roles(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        server.authorization = self.header.encode()
+        server.runner_authorization = b"Bearer " + b"b" * 40
+        server.playground = Playground(self.directory / "pg.sqlite")
+        server.collector = SimpleNamespace(latest=None)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def request(method, route, key=None, origin=None):
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+            headers = {"Content-Type": "application/json", "X-Edge-Request": "1"}
+            if key:
+                headers["Authorization"] = key
+            if origin:
+                headers["Origin"] = origin
+            try:
+                connection.request(method, route, json.dumps({"worker": "a" * 32, "report": None}), headers)
+                response = connection.getresponse()
+                response.read()
+                return response.status
+            finally:
+                connection.close()
+
+        runner = server.runner_authorization.decode()
+        self.assertEqual(request("GET", "/api/playground/frame"), 401)
+        self.assertEqual(request("POST", "/api/playground/runner", self.header), 401)
+        self.assertEqual(request("POST", "/api/playground/runner", runner, "http://localhost"), 403)
+        self.assertEqual(request("GET", "/api/playground", runner), 401)
+        self.assertEqual(request("POST", "/api/playground/runner", runner), 200)
+        self.assertEqual(request("GET", "/api/playground", self.header), 200)

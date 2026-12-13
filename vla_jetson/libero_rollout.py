@@ -125,7 +125,16 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     obs = adapt_observation(raw, task, args.seed, 0)
     initial = obs.encode()
     (args.output / "initial-observation.bin").write_bytes(initial)
+    preview = None
+    if getattr(args, "preview", False):
+        from .playground_preview import Preview
+
+        preview = Preview(args.output / "preview.jpg")
+        preview.capture(video_frame(obs))
+    stop_file = getattr(args, "stop_file", None)
     for _ in range(args.warmups):
+        if stop_file and stop_file.exists():
+            return
         backend.predict(obs)
     writer = cleanup.enter_context(imageio.get_writer(
         args.output / "rollout.mp4", fps=contract["control_hz"], codec="libx264", pixelformat="yuv420p",
@@ -144,12 +153,18 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
         from .dashboard_client import RolloutPublisher
 
         publisher = RolloutPublisher(args.dashboard_port, args.dashboard_token, task, limit)
+    if stop_file and stop_file.exists():
+        return
     backend.start_episode()
     if publisher:
         cleanup.enter_context(publisher)
     began = perf_counter_ns()
+    stopped = False
     try:
         for step in range(limit):
+            if stop_file and stop_file.exists():
+                stopped = True
+                break
             step_began = perf_counter_ns()
             if args.capture_every and step % args.capture_every == 0:
                 (capture_dir / f"{step:04}.bin").write_bytes(obs.encode())
@@ -161,7 +176,10 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
             physics_ms = (perf_counter_ns() - physics_began) / 1e6
             success = bool(info["is_success"])
             next_obs = adapt_observation(raw, task, args.seed, step + 1)
-            writer.append_data(video_frame(next_obs))
+            frame = video_frame(next_obs)
+            writer.append_data(frame)
+            if preview:
+                preview.capture(frame, force=success or terminated or truncated or step + 1 == limit)
             row = prediction_row | {"step": step, "chunk_start": chunk_start, "chunk_action_index": chunk_index,
                                 "reward": float(reward), "success": success, "terminated": bool(terminated),
                                 "truncated": bool(truncated), "physics_and_render_ms": physics_ms,
@@ -185,6 +203,8 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
         finally:
             readings = backend.stop_episode()
             write_json(args.output / "policy-telemetry.json", readings)
+    if stopped and not rows:
+        return
     last = rows[-1]
     durations = {}
     for key in ("inference_ms", "prepare_ms", "post_ms", "server_ms", "rtt_ms", "transport_estimate_ms",
@@ -210,7 +230,7 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
         "discarded_terminal_prediction": unused_prediction,
         "steps": len(rows), "success": last["success"], "terminated": last["terminated"],
         "truncated": last["truncated"],
-        "stop_reason": ("success" if last["success"] else "terminated" if last["terminated"]
+        "stop_reason": ("stopped" if stopped else "success" if last["success"] else "terminated" if last["terminated"]
                         else "truncated" if last["truncated"] else "step_limit"),
         "simulated_seconds": len(rows) / contract["control_hz"], "wall_seconds": wall_seconds,
         "completion_wall_seconds": wall_seconds if last["success"] else None,
@@ -247,6 +267,8 @@ def main():
     parser.add_argument("--async-prefetch", action="store_true")
     parser.add_argument("--dashboard-port", type=int, help="Forwarded loopback port for live rollout telemetry")
     parser.add_argument("--dashboard-token", type=Path, help="Dashboard token file")
+    parser.add_argument("--preview", action="store_true", help="Write the latest two-camera JPEG alongside the recording")
+    parser.add_argument("--stop-file", type=Path, help="Finish the current step and release the episode if this file exists")
     args = parser.parse_args()
     if args.capture_every < 0:
         parser.error("--capture-every must be nonnegative")

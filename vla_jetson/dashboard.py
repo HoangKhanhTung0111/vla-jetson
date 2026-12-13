@@ -3,7 +3,7 @@
 import argparse
 from base64 import b64encode
 from collections import deque
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -26,6 +26,7 @@ from .edge_client import EdgeClient
 from .edge_telemetry import WINDOW, distribution
 from .libero_wire import json_bytes
 from .monitor_metrics import TegraMonitor, board_available, clock_mhz, cuda_reader, hardware, power_mode, triton_metrics
+from .playground import Conflict, Playground, REPORT_LIMIT, read_bearer
 
 LOG = logging.getLogger(__name__)
 WEB = Path(__file__).with_name("dashboard_web")
@@ -251,10 +252,15 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status, data):
         self._respond(status, json_bytes(data))
 
-    def _authorized(self):
+    def _loopback_host(self):
         host = self.headers.get("Host", "")
         if not re.fullmatch(r"(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?", host):
             self._json(403, {"error": "Loopback host required"})
+            return False
+        return True
+
+    def _authorized(self):
+        if not self._loopback_host():
             return False
         received = self.headers.get("Authorization", "").encode()
         if not compare_digest(received, self.server.authorization):
@@ -274,14 +280,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "Invalid history window"})
                 return
             self._json(200, self.server.history.read(int(minutes)))
-        elif path.path in ("/", "/app.js", "/style.css"):
+        elif path.path in ("/api/playground", "/api/playground/frame"):
+            playground = getattr(self.server, "playground", None)
+            if not playground:
+                self._json(404, {"error": "Playground is disabled"})
+            elif path.path.endswith("/frame"):
+                frame = playground.preview()
+                if frame is None:
+                    self._json(404, {"error": "No simulation frame is available"})
+                else:
+                    self._respond(200, frame, "image/jpeg")
+            else:
+                view = playground.view()
+                snapshot = self.server.collector.latest or {}
+                self._json(200, view | {"board": snapshot.get("board"), "gateway": snapshot.get("gateway")})
+        elif path.path in ("/", "/app.js", "/style.css", "/playground.js", "/playground.css"):
             filename, content = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-                                 "/style.css": ("style.css", "text/css")}[path.path]
+                                 "/style.css": ("style.css", "text/css"),
+                                 "/playground.js": ("playground.js", "text/javascript"),
+                                 "/playground.css": ("playground.css", "text/css")}[path.path]
             self._respond(200, (WEB / filename).read_bytes(), content + "; charset=utf-8")
         else:
             self._json(404, {"error": "Not found"})
 
     def do_POST(self):
+        if self.path == "/api/playground/runner":
+            self._runner_exchange()
+            return
         if not self._authorized():
             return
         origin = self.headers.get("Origin")
@@ -290,17 +315,23 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403, {"error": "Same-origin JSON POST required"})
             return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= BODY_LIMIT:
-                raise ValueError("Request size out of bounds")
-            body = json.loads(self.rfile.read(length))
+            body = self._body(BODY_LIMIT)
+            playground = getattr(self.server, "playground", None)
             if self.path == "/api/profile":
                 if not isinstance(body, dict) or body.keys() != {"profile"} or body["profile"] not in PROFILES:
                     raise ValueError("Unknown model profile")
-                if self.server.control.submit(body["profile"]):
-                    self._json(202, {"state": "switching"})
-                else:
-                    self._json(409, {"error": "A switch is already running"})
+                with self.server.playground_commands if playground else nullcontext():
+                    if playground and playground.busy():
+                        raise Conflict("Finish the playground operation before switching profiles")
+                    if not self.server.control.submit(body["profile"]):
+                        raise Conflict("A switch is already running")
+                self._json(202, {"state": "switching"})
+            elif self.path == "/api/playground" and playground:
+                with self.server.playground_commands:
+                    if self.server.control.lock.locked():
+                        raise Conflict("A profile switch is already running")
+                    playground.command(body)
+                self._json(202, {"state": "accepted"})
             elif self.path == "/api/rollout":
                 self.server.collector.feed.append(validate_rollout(body))
                 self._json(202, {"state": "recorded"})
@@ -308,6 +339,35 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "Not found"})
         except (ValueError, OverflowError, TypeError, TimeoutError):
             self._json(400, {"error": "Invalid dashboard request"})
+        except Conflict as error:
+            self._json(409, {"error": str(error)})
+
+    def _body(self, limit):
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= limit:
+            raise ValueError("Request size out of bounds")
+        return json.loads(self.rfile.read(length))
+
+    def _runner_exchange(self):
+        if not self._loopback_host():
+            return
+        playground = getattr(self.server, "playground", None)
+        if not playground:
+            self._json(404, {"error": "Playground is disabled"})
+            return
+        presented = self.headers.get("Authorization", "").encode()
+        if not compare_digest(presented, self.server.runner_authorization):
+            self._json(401, {"error": "Runner authentication required"})
+            return
+        if self.headers.get("Origin") is not None or self.headers.get_content_type() != "application/json":
+            self._json(403, {"error": "Expected a local runner request"})
+            return
+        try:
+            self._json(200, {"job": playground.exchange(self._body(REPORT_LIMIT))})
+        except (ValueError, OverflowError, TypeError, TimeoutError):
+            self._json(400, {"error": "Invalid simulator report"})
+        except Conflict as error:
+            self._json(409, {"error": str(error)})
 
 
 def authorization(token_file):
@@ -331,6 +391,7 @@ def main():
     parser.add_argument("--triton-http-port", default=8800, type=int)
     parser.add_argument("--triton-metrics-port", default=8802, type=int)
     parser.add_argument("--cuda-memory", action="store_true", help="Sample CUDA free/total in a separate context")
+    parser.add_argument("--playground-token-file", type=Path, help="Enable the private playground with a separate WSL runner token")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     history = History(args.database)
@@ -340,6 +401,10 @@ def main():
     server.authorization = authorization(args.token_file)
     server.history, server.collector = history, collector
     server.control = ProfileControl(args.gateway_port)
+    if args.playground_token_file:
+        server.runner_authorization = read_bearer(args.playground_token_file)
+        server.playground = Playground(args.database)
+        server.playground_commands = Lock()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, interrupt)
     collector.thread.start()
