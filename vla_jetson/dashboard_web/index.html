@@ -38,6 +38,9 @@
           <label for="pg-task">LIBERO task</label><select id="pg-task" disabled></select>
           <p class="detail" id="pg-protocol"></p>
           <label for="pg-profile">Deployment profile</label><select id="pg-profile" disabled><option value="speed">Speed-first · TensorRT</option><option value="memory">Memory-first · PyTorch FP16</option></select>
+          <label for="pg-instruction">Your instruction <span class="optional">Optional</span></label>
+          <input id="pg-instruction" type="text" maxlength="512" placeholder="Use the default LIBERO instruction" aria-describedby="pg-instruction-note" disabled>
+          <p id="pg-instruction-note" class="detail">Try a short English command using objects in the scene. Success uses the selected task’s original goal.</p>
           <div class="playground-actions">
             <button id="pg-start" class="text-button primary" disabled>Start simulation</button>
             <button id="pg-stop" class="text-button" disabled>Stop</button>

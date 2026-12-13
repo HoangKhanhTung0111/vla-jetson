@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from vla_jetson.playground import Conflict, Playground
+from vla_jetson.playground import Conflict, Playground, normalize_instruction
 
 
 class PlaygroundTests(unittest.TestCase):
@@ -68,3 +68,32 @@ class PlaygroundTests(unittest.TestCase):
             self.exchange(self.report(job, "completed", step=136, result=result))
         self.assertIsNone(self.exchange(self.report(job, "completed", step=137, result=result)))
         self.assertEqual(Playground(self.db).view()["results"]["object"]["memory"], result)
+
+    def test_custom_instruction_reaches_runner_and_preserves_preset_comparison(self):
+        self.exchange()
+        official = self.command("start")
+        self.assertNotIn("instruction", official)
+        baseline = {"initial_observation_sha256": "0" * 64, "success": True, "steps": 151,
+                    "wall_seconds": 28.8, "model_ms": 147.7, "rtt_ms": 500.0}
+        self.exchange(self.report(official, "completed", step=151, result=baseline))
+        self.broker.command({"command": "start", "task": "object", "profile": "speed", "instruction": "  Lift the soup can.  "})
+        custom = self.exchange()
+        self.assertEqual(custom["instruction"], "Lift the soup can.")
+        trial = baseline | {"initial_observation_sha256": "1" * 64, "success": False, "steps": 280}
+        self.exchange(self.report(custom, "completed", step=280, result=trial))
+        self.assertEqual(self.broker.view()["job"]["result"], trial)
+        self.assertEqual(Playground(self.db).view()["results"]["object"]["speed"], baseline)
+
+    def test_instruction_boundary_and_token_rejection(self):
+        self.assertIsNone(normalize_instruction("    "))
+        for invalid in (True, "first\nsecond", "🚀" * 129):
+            with self.subTest(invalid=str(invalid)[:15]), self.assertRaises(ValueError):
+                normalize_instruction(invalid)
+        self.exchange()
+        with self.assertRaises(ValueError):
+            self.broker.command({"command": "reset", "task": "object", "profile": "speed", "instruction": "Lift"})
+        self.broker.command({"command": "start", "task": "object", "profile": "speed", "instruction": "Lift"})
+        custom = self.exchange()
+        self.assertIsNone(self.exchange(self.report(custom, "instruction_too_long")))
+        self.assertEqual(self.broker.view()["job"]["state"], "instruction_too_long")
+        self.assertFalse(self.broker.busy())

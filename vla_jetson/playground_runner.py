@@ -4,6 +4,7 @@ import argparse
 from base64 import b64encode
 from contextlib import suppress
 import fcntl
+from functools import lru_cache
 from http.client import HTTPConnection, HTTPException
 import json
 import logging
@@ -16,7 +17,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 from .libero_wire import json_bytes
-from .playground import CASES, FRAME_LIMIT, PROFILES, identity, read_bearer
+from .playground import CASES, FRAME_LIMIT, PROFILES, identity, normalize_instruction, read_bearer
 
 LOG = logging.getLogger(__name__)
 
@@ -37,10 +38,24 @@ def reset_scene(case, directory):
 
 
 def valid_job(job):
-    return (isinstance(job, dict) and job.keys() == {"id", "command", "task", "profile", "stop"}
+    fields = {"id", "command", "task", "profile", "stop"}
+    return (isinstance(job, dict) and job.keys() in (fields, fields | {"instruction"})
             and identity(job["id"]) and job["command"] in ("start", "reset")
             and isinstance(job["task"], str) and job["task"] in CASES
-            and isinstance(job["profile"], str) and job["profile"] in PROFILES and type(job["stop"]) is bool)
+            and isinstance(job["profile"], str) and job["profile"] in PROFILES and type(job["stop"]) is bool
+            and ("instruction" not in job or (job["command"] == "start" and normalize_instruction(job["instruction"]) is not None)))
+
+
+@lru_cache(maxsize=1)
+def instruction_tokenizer(assets):
+    from tokenizers import Tokenizer
+
+    processor = json.loads((assets / "model/policy_preprocessor.json").read_text(encoding="utf-8"))
+    config = next(step["config"] for step in processor["steps"] if step["registry_name"] == "tokenizer_processor")
+    tokenizer = Tokenizer.from_file(str(assets / "backbone/tokenizer.json"))
+    tokenizer.no_truncation()
+    tokenizer.no_padding()
+    return tokenizer, config["max_length"]
 
 
 class Run:
@@ -49,6 +64,7 @@ class Run:
         self.path = args.output / job["id"]
         self.path.mkdir()
         self.case = CASES[job["task"]]
+        self.instruction = job.get("instruction")
         self.scene = job["command"] == "reset"
         self.output = self.path if self.scene else self.path / "episode"
         self.stop_file = self.path / "stop"
@@ -63,12 +79,21 @@ class Run:
         elif self.scene:
             self.process = self._spawn("vla_jetson.playground_runner", "--reset-case", job["task"], "--output", self.path)
         else:
-            self.process = self._spawn("vla_jetson.edge_client", "--port", args.gateway_port, job["profile"])
+            if self.instruction is not None:
+                try:
+                    tokenizer, limit = instruction_tokenizer(args.assets)
+                    if len(tokenizer.encode(self.instruction + "\n").ids) > limit:
+                        self.state = "instruction_too_long"
+                except (OSError, ValueError, ImportError, StopIteration, KeyError):
+                    LOG.exception("Could not validate the local SmolVLA tokenizer")
+                    self.state = "failed"
+            if not self.terminal:
+                self.process = self._spawn("vla_jetson.edge_client", "--port", args.gateway_port, job["profile"])
         LOG.info("%s %s using %s", job["command"], job["task"], job["profile"])
 
     @property
     def terminal(self):
-        return self.state in ("ready", "completed", "stopped", "failed")
+        return self.state in ("ready", "completed", "stopped", "failed", "instruction_too_long")
 
     def _spawn(self, module, *args):
         with (self.path / "runner.log").open("ab") as log:
@@ -80,11 +105,12 @@ class Run:
 
     def _start_episode(self):
         runtime, denoise = PROFILES[self.job["profile"]]
+        instruction_arg = [f"--instruction={self.instruction}"] if self.instruction is not None else []
         self.process = self._spawn("vla_jetson.libero_rollout", "--mode", "grpc", "--port", self.args.gateway_port,
                                    "--suite", self.case.suite, "--task-id", self.case.task_id, "--init-state", self.case.init_state,
                                    "--seed", self.case.seed, "--execute-actions", self.case.horizon, "--max-steps", self.case.limit,
                                    "--expect-runtime", runtime, "--expect-denoising-steps", denoise, "--expect-power-mode", 0,
-                                   "--preview", "--stop-file", self.stop_file, "--output", self.output)
+                                   "--preview", "--stop-file", self.stop_file, "--output", self.output, *instruction_arg)
         self.state = "running"
 
     def _read_steps(self):
@@ -217,6 +243,7 @@ def main():
     parser.add_argument("--dashboard-port", type=int, default=18750)
     parser.add_argument("--gateway-port", type=int, default=18746)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--assets", type=Path, default=Path("artifacts/phase5/assets"))
     parser.add_argument("--reset-case", choices=CASES, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reset_case:

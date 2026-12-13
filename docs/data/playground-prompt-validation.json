@@ -1,0 +1,47 @@
+{
+  "case": {
+    "suite": "libero_object",
+    "task_id": 0,
+    "seed": 6501,
+    "init_state": 2,
+    "horizon": 4,
+    "profile": "speed"
+  },
+  "initial_inputs_except_instruction_match": true,
+  "first_chunk_mean_absolute_action_difference": 0.096358977748896,
+  "browser_test": {
+    "custom_camera_and_progress": true,
+    "reject_over_token_limit": true,
+    "official_comparison_preserved": true
+  },
+  "runs": {
+    "preset": {
+      "instruction": "pick up the alphabet soup and place it in the basket",
+      "success": true,
+      "stop_reason": "success",
+      "steps": 151,
+      "model_latency_ms": {
+        "mean_ms": 148.07983189473686,
+        "p50_ms": 147.85533550000002,
+        "p95_ms": 149.50724165,
+        "chunks_per_second": 6.753114095313493
+      },
+      "simulator_wall_s": 37.135033772,
+      "prediction_calls": 38
+    },
+    "custom": {
+      "instruction": "Grab the soup can and set it inside the basket.",
+      "success": false,
+      "stop_reason": "step_limit",
+      "steps": 280,
+      "model_latency_ms": {
+        "mean_ms": 147.80614392857143,
+        "p50_ms": 147.80066,
+        "p95_ms": 149.02315015000002,
+        "chunks_per_second": 6.765618623291184
+      },
+      "simulator_wall_s": 68.966324374,
+      "prediction_calls": 70
+    }
+  }
+}

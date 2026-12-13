@@ -3,10 +3,11 @@
 (() => {
   const el = id => document.getElementById(id);
   const task = el("pg-task"), profile = el("pg-profile"), frame = el("pg-frame");
+  const instruction = el("pg-instruction");
   const active = new Set(["queued", "loading", "running", "resetting", "stopping"]);
   const names = {speed: "Speed-first", memory: "Memory-first"};
   const stages = {queued: "Queued", loading: "Loading model", running: "Running", resetting: "Resetting", ready: "Scene ready",
-    completed: "Finished", stopping: "Stopping", stopped: "Stopped", failed: "Failed"};
+    completed: "Finished", stopping: "Stopping", stopped: "Stopped", failed: "Failed", instruction_too_long: "Shorten instruction"};
   let state, revision, submitting = false, lastError = "";
   const number = (value, digits, unit) => Number.isFinite(value) ? `${value.toFixed(digits)} ${unit}` : "—";
   const text = (id, value) => { el(id).textContent = value; };
@@ -48,7 +49,7 @@
     el("pg-runner").classList.toggle("ok", connected);
     text("pg-stage", stages[job?.state] ?? "Idle");
     el("pg-stage").classList.toggle("ok", job?.state === "running" || job?.state === "ready");
-    for (const selector of [task, profile]) selector.disabled = busy || submitting;
+    for (const selector of [task, profile, instruction]) selector.disabled = busy || submitting;
     el("pg-start").disabled = !connected || busy || submitting || !gateway?.live || Boolean(waitingForModel);
     el("pg-reset").disabled = !connected || busy || submitting || Boolean(waitingForModel);
     el("pg-stop").disabled = !busy || submitting || job.state === "stopping";
@@ -56,13 +57,17 @@
     el("pg-progress").max = limit;
     el("pg-progress").value = job?.step ?? 0;
     text("pg-steps", job ? `${job.step} / ${limit}` : "—");
-    const result = state.results[job?.task]?.[job?.profile];
-    const outcome = job?.state === "completed" ? (result?.success ? "Task succeeded" : "Episode ended without success")
+    const result = job?.result;
+    const goal = job?.instruction ? "Original task" : "Task";
+    const outcome = job?.state === "completed" ? (result?.success ? `${goal} succeeded` : `${goal} goal not reached`)
       : job?.state === "stopped" ? "Stopped by operator or runner safety timeout" : job?.state === "failed" ? "Simulation failed. Check the WSL runner log." : "";
-    text("pg-outcome", outcome || (job ? `${state.tasks[job.task].label}${job.command === "start" ? ` · ${names[job.profile]}` : ""}` : ""));
+    const caption = job?.instruction ? `Custom instruction · ${job.instruction}` : (job ? state.tasks[job.task].label : "");
+    const customTiming = job?.instruction && result ? `Mean model latency ${number(result.model_ms, 2, "ms")}` : "";
+    text("pg-outcome", [outcome || (job?.command === "start" ? names[job.profile] : ""), caption, customTiming].filter(Boolean).join(" · "));
     text("pg-details", lastError || (!connected ? "Connect the private WSL runner to enable simulation controls."
-      : job?.state === "stopping" ? "Releasing the current simulation. Model loading may finish first." : ""));
-    el("pg-details").classList.toggle("error", Boolean(lastError));
+      : job?.state === "stopping" ? "Releasing the current simulation. Model loading may finish first."
+      : job?.state === "instruction_too_long" ? "The instruction exceeds the model's 48-token limit. Try a shorter command." : ""));
+    el("pg-details").classList.toggle("error", Boolean(lastError) || job?.state === "instruction_too_long");
     text("pg-latency", number(job?.model_ms, 1, "ms"));
     text("pg-rtt", number(job?.rtt_ms, 1, "ms"));
     text("pg-gpu", number(board?.gpu_pct, 0, "%"));
@@ -114,6 +119,10 @@
     render();
     try {
       const data = command === "stop" ? {command} : {command, task: task.value, profile: profile.value};
+      if (command === "start" && instruction.value.trim()) {
+        data.instruction = instruction.value.trim();
+        if (new TextEncoder().encode(data.instruction).length > 512) throw new Error("Keep your instruction within 512 UTF-8 bytes.");
+      }
       const reply = await fetch("/api/playground", {method: "POST", signal: AbortSignal.timeout(5000),
         headers: {"Content-Type": "application/json", "X-Edge-Request": "1"}, body: JSON.stringify(data)});
       if (!reply.ok) throw new Error((await reply.json()).error);

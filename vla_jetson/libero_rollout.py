@@ -121,7 +121,9 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
     raw, _ = env.reset(seed=args.seed)
     if not env._env.env.robots[0].controller.use_delta:
         raise ValueError("LIBERO controller did not enable relative motion")
-    task = env.task_description
+    preset_instruction = env.task_description
+    custom_instruction = getattr(args, "instruction", None)
+    task = custom_instruction or preset_instruction
     obs = adapt_observation(raw, task, args.seed, 0)
     initial = obs.encode()
     (args.output / "initial-observation.bin").write_bytes(initial)
@@ -238,6 +240,8 @@ def run_episode(env, contract, args, backend: Backend, backend_info, cleanup):
         "clipped_action_entries": sum(row["clipped_entries"] for row in rows),
         "latencies": durations, "policy": {key: value for key, value in readings.items() if key != "tegrastats"},
     }
+    if custom_instruction is not None:
+        result["preset_instruction"] = preset_instruction
     write_json(args.output / "episode.json", result)
     if publisher:
         publisher.finish(result["success"])
@@ -269,7 +273,15 @@ def main():
     parser.add_argument("--dashboard-token", type=Path, help="Dashboard token file")
     parser.add_argument("--preview", action="store_true", help="Write the latest two-camera JPEG alongside the recording")
     parser.add_argument("--stop-file", type=Path, help="Finish the current step and release the episode if this file exists")
+    parser.add_argument("--instruction", help="Override the policy instruction while keeping the selected LIBERO goal")
     args = parser.parse_args()
+    if args.instruction is not None:
+        from .playground import normalize_instruction
+
+        try:
+            args.instruction = normalize_instruction(args.instruction)
+        except ValueError as error:
+            parser.error(str(error))
     if args.capture_every < 0:
         parser.error("--capture-every must be nonnegative")
     if min(args.seed, args.task_id, args.init_state, args.warmups) < 0 or (args.max_steps is not None and args.max_steps < 1):

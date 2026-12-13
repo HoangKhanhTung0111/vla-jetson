@@ -24,7 +24,7 @@ class Case:
 
 
 CASES = {
-    "object": Case("libero_object", "Object · Alphabet soup into the basket", 6501),
+    "object": Case("libero_object", "Object · Soup can into the basket", 6501),
     "spatial": Case("libero_spatial", "Spatial · Black bowl onto the plate", 6502),
 }
 PROFILES = {"speed": ("trt-selective-graph-expert", 5), "memory": ("torch", 10)}
@@ -48,6 +48,19 @@ def identity(value):
 
 def duration(value):
     return type(value) in (int, float) and isfinite(value) and 0 <= value <= 300_000
+
+
+def normalize_instruction(value):
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Expected a text instruction")
+    text = value.strip()
+    if not text:
+        return None
+    if not text.isprintable() or len(text.encode("utf-8")) > 512:
+        raise ValueError("Use one printable line of up to 512 UTF-8 bytes")
+    return text
 
 
 def result_valid(result, limit):
@@ -108,7 +121,9 @@ class Playground:
                 self.job["state"] = "stopping"
                 return
             task, profile = body.get("task"), body.get("profile")
-            if (operation not in ("start", "reset") or body.keys() != {"command", "task", "profile"}
+            fields = {"command", "task", "profile"}
+            allowed = (fields, fields | {"instruction"}) if operation == "start" else (fields,)
+            if (operation not in ("start", "reset") or body.keys() not in allowed
                     or not isinstance(task, str) or task not in CASES
                     or not isinstance(profile, str) or profile not in PROFILES):
                 raise ValueError("Invalid task, profile, or simulation command")
@@ -116,9 +131,11 @@ class Playground:
                 raise Conflict("Stop the current simulation before changing the scene")
             if monotonic() - self.last_seen > HEARTBEAT:
                 raise Conflict("The WSL simulator is offline")
+            instruction = normalize_instruction(body.get("instruction"))
             self.frame = None
             self.job = {"id": uuid4().hex, "command": operation, "task": task, "profile": profile,
-                        "state": "queued", "step": 0, "model_ms": None, "rtt_ms": None}
+                        "state": "queued", "step": 0, "model_ms": None, "rtt_ms": None, "result": None,
+                        "instruction": instruction}
 
     def _save(self, result):
         task, profile = self.job["task"], self.job["profile"]
@@ -144,14 +161,17 @@ class Playground:
             if report is not None and self._active() and report["id"] == self.job["id"]:
                 self._update(report)
             if self._active():
-                return {key: self.job[key] for key in ("id", "command", "task", "profile")} | {
-                    "stop": self.job["state"] == "stopping"}
+                job = {key: self.job[key] for key in ("id", "command", "task", "profile")}
+                if self.job["instruction"] is not None:
+                    job["instruction"] = self.job["instruction"]
+                return job | {"stop": self.job["state"] == "stopping"}
             return None
 
     def _update(self, report):
         state = report["state"]
         reset = self.job["command"] == "reset"
-        allowed = {"resetting", "ready", "stopped", "failed"} if reset else {"loading", "running", "completed", "stopped", "failed"}
+        allowed = {"resetting", "ready", "stopped", "failed"} if reset else {
+            "loading", "running", "completed", "stopped", "failed", "instruction_too_long"}
         limit = CASES[self.job["task"]].limit
         if (not isinstance(state, str) or state not in allowed or type(report["step"]) is not int
                 or not self.job["step"] <= report["step"] <= limit
@@ -171,7 +191,9 @@ class Playground:
             if not 4 <= len(frame) <= FRAME_LIMIT or not (frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")):
                 raise ValueError("Expected a bounded JPEG frame")
         if state == "completed":
-            self._save(result)
+            if self.job["instruction"] is None:
+                self._save(result)
+            self.job["result"] = result
         if frame is not None:
             self.frame = frame
             self.frame_revision += 1

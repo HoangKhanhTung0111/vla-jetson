@@ -4,6 +4,14 @@ Open the same authenticated dashboard address while its private services are run
 
 Complete the selected task with both profiles to populate the comparison. Each available task uses a fixed seed, initial state, four-action execution horizon and a 280-step cap. The table shows the latest completed result for each profile and verifies that both received identical initial observations. The two profiles can subsequently take different actions and visit different states. A completed episode can reach the step cap without success. A stopped episode does not fill a comparison row.
 
+### Try your own instruction
+
+Enter a short instruction in **Your instruction** to send that text to SmolVLA with each observation. For Object, try `Pick up the soup can and put it in the basket.` Leave the field blank to use the original LIBERO wording. The local tokenizer checks the stored checkpoint's 48-token limit before loading a profile. Custom runs keep their own outcome and timing and leave the matched comparison rows intact.
+
+The selected LIBERO scene still decides success against its original goal. The instruction changes the policy's actions and may change how many steps the episode takes. Speed-first pads text to a fixed TensorRT shape. Memory-first uses a variable text length, so even per-chunk cost can change. Short instructions about objects already in the scene offer a useful starting point.
+
+In one browser-controlled Speed-first pair on the Jetson, the original Object instruction succeeded in 151 steps. The custom instruction `Grab the soup can and set it inside the basket.` reached the 280-step limit. The images, state and initial action noise matched. The actions differed in the first prediction, while mean model time was 148.08 ms per chunk for the original and 147.81 ms for the paraphrase. [Measured prompt comparison](data/playground-prompt-validation.json)
+
 ## One-time private service setup
 
 Reuse the native Jetson stack and isolated WSL LIBERO environment. Generate a separate runner token and put it in files readable only by their owners on Jetson and WSL. Keep both the runner token and the dashboard's operator token out of source control. [Existing dashboard and SSH setup](REMOTE_WORKFLOW.md#phase-8-jetson-dashboard)
