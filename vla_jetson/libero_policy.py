@@ -21,7 +21,8 @@ def elapsed(start):
 
 
 class FP16Policy:
-    def __init__(self, assets: Path, *, tegrastats: bool = False, denoising_steps: int = 10):
+    def __init__(self, assets: Path, *, tegrastats: bool = False, denoising_steps: int = 10,
+                 load_on_cpu: bool = False):
         import torch
         from lerobot.configs.policies import PreTrainedConfig
         from lerobot.policies.factory import make_pre_post_processors
@@ -47,10 +48,11 @@ class FP16Policy:
         config.num_steps = denoising_steps
         # All backbone tensors are present in the full policy archive. Strict load verifies this.
         config.load_vlm_weights = False
-        config.device = "cuda"
+        config.device = "cpu" if load_on_cpu else "cuda"
         policy = SmolVLAPolicy.from_pretrained(
             assets / "model", config=config, local_files_only=True, strict=True,
-        ).to(dtype=torch.float16).eval()
+        ).to(device="cuda", dtype=torch.float16).eval()
+        config.device = "cuda"
         raw_stats = load_file(assets / "model/policy_preprocessor_step_5_normalizer_processor.safetensors")
         stats = {}
         for name, width in (("observation.state", STATE_DIM), ("action", ACTION_DIM)):
@@ -76,6 +78,7 @@ class FP16Policy:
             "parameter_count": sum(param.numel() for param in policy.parameters()),
             "parameter_dtypes": sorted({str(param.dtype) for param in policy.parameters()}),
             "requested_precision": "fp16_autocast", "normalization": stats,
+            "checkpoint_load_device": "cpu" if load_on_cpu else "cuda",
             "action_steps": config.n_action_steps, "denoising_steps": config.num_steps,
             "camera_shape": [3, SIZE, SIZE], "policy_resize": list(config.resize_imgs_with_padding),
             "gpu": torch.cuda.get_device_name(), "gpu_capability": list(torch.cuda.get_device_capability()),
