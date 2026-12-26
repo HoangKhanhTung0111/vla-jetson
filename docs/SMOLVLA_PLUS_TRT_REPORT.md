@@ -94,7 +94,8 @@ Dựa trên bốn tiêu chí kỹ thuật cụ thể cho bài toán điều khi�
 
 | Họ mô hình & cấu hình triển khai | Tốc độ suy luận (`ms/chunk`) | RAM / GPU memory | Dung lượng đĩa | Điện năng (`J/chunk`) | `libero_object` chuẩn | S2 gốc / Free-form gốc | S0 đổi vật (`/10`) | Vai trò kỹ thuật phù hợp |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | --- |
-| **`SmolVLA-Plus 450M` TRT Selective-Graph-5** (Orin NX, 5st) | **`125,9 ms`** (p95 `126,7`) | **`+1.341 MiB` RAM** (`946 MiB` CUDA res) | **`1,54 GB`** (engine `633 MB`) | **`2,67 J`** | **`100/100`** | `3/3` / `0/3` | `2/10` | **Mặc định tốt nhất trên edge** (thắng cả 4 tiêu chí so với 605M) |
+| **`SmolVLA-Plus 450M` Lean TRT Selective-Graph-5** (Orin NX, 5st) | **`117,8 ms`** (p95 `118,6`) | **`+611 MiB` RAM** (`28,3 MiB` CUDA alloc) | **`0,731 GB`** (engine `633 MB` + `98 MB`) | **`2,57 J`** | **`100/100`**\* (`20/20` Lean) | `3/3` / `0/3` | `2/10` | **Tối ưu nhất mọi mặt trên edge** (bỏ `lerobot`/`transformers` & weights trùng) |
+| `SmolVLA-Plus 450M` TRT Selective-Graph-5 (full wrapper) | `125,9 ms` (p95 `126,7`) | `+1.341 MiB` RAM (`946 MiB` CUDA res) | `1,54 GB` (`907 MB` + `633 MB`) | `2,67 J` | `100/100` (`177/180` 4 suite) | `3/3` / `0/3` | `2/10` | Mốc TRT trước khi bỏ PyTorch weights trùng |
 | `SmolVLA-Plus 450M` TRT Selective-Graph-10 (Orin NX, 10st) | `149,7 ms` (p95 `150,8`) | ~`+1.341 MiB` RAM | `1,54 GB` | `3,19 J` | — (MAE `0,00146`) | — | — | Điểm cân bằng giữ đủ 10 bước flow |
 | `SmolVLA 605M` Speed-first TRT (Orin NX, 5st) | `146,7 ms` (p95 `147,6`) | `+2.262 MiB`\* RAM (`2,24 GiB` CUDA) | `2,19 GB` (engine `963 MB`) | `2,85 J` | `94/100` | `2/3` / `0/3` (eager) | `0–1/10` | Mốc baseline Phase 6.5 (bị thay thế hoàn toàn bởi bản 450M) |
 | `SmolVLA 605M` `vla.cpp` (Orin NX, 10st) | `315,3 ms` (p95 `319,4`) | **`+1.331 MiB` RAM** | **`1,13 GB`** | `7,39 J` | — (3/3 stock) | — | `1/10` | Ưu tiên dung lượng file tối thiểu & runtime C++ không cần PyTorch/TRT |
@@ -127,3 +128,25 @@ Chạy liên tục **300,11 giây** (**2.291 chunk** back-to-back, luân phiên 
 - **Kiểm tra rò rỉ bộ nhớ (`0 s → 300,1 s`):** PyTorch CUDA allocated **`887,28 → 887,28 MiB` (`+0,00`)**, CUDA reserved **`946,00 → 946,00 MiB` (`+0,00`)**, `VmRSS` `3.446,93 → 3.449,12 MiB` (**`+2,19 MiB`**), peak RAM toàn board `4.352 → 4.116 MiB` (**`−236 MiB`**).
 
 Dữ liệu gốc: [soak.json](../artifacts/smolvla-plus/jetson/soak-sel-g5/soak.json) · [soak_chunks.csv](../artifacts/smolvla-plus/jetson/soak-sel-g5/soak_chunks.csv).
+
+## 7. Tối ưu Standalone Lean TRT Runtime (loại bỏ `model.safetensors` & `lerobot`/`transformers`)
+
+Ở bản TRT ban đầu (`1,544 GB`), runtime vẫn nạp kèm toàn bộ `model.safetensors` (`906,7 MB`) vào PyTorch GPU (`887 MiB` CUDA) và import cả `lerobot` + `transformers` dù `vision`, `prefix`, `expert` đều đã chạy bằng 3 file `.plan` TensorRT. [smolvla_plus_lean.py](../scripts/smolvla_plus_lean.py) đóng gói riêng một bundle **độc lập hoàn toàn** chỉ gồm `lean_weights.safetensors` (`94,68 MB`: `embed_tokens` FP16 + `state_proj` + normalizer stats), `tokenizer.json` (`3,55 MB`) và 3 engine `.plan` (`632,76 MB`), dùng `tokenizers` (Rust) và pure `torch` không import `lerobot`/`transformers`.
+
+- **Kiểm chứng sai số (`verify.json`, 12 input validation vs full TRT):** **`chunk_mae_mean = 1,10e-9`**, **`chunk_mae_max = 1,80e-9`**, **`chunk_max_abs = 1,49e-8`** (**khớp bit-exact ở giới hạn FP32** sau khi chuyển `.div_(255)` về CPU giống `prepare()` gốc; trước đó `.div_(255)` trên GPU lệch 1 ULP FP16 `6,1e-5` ở ảnh đầu).
+
+| Chỉ số (Jetson Orin NX 16 GB, `MAXN` mode `0`) | Full Wrapper (`trt-selective-graph-5`) | **Lean TRT (`lean-selective-graph-5`)** | Cải thiện |
+| --- | ---: | ---: | ---: |
+| **Dung lượng triển khai trên đĩa** | `1.544,4 MB` (`1,544 GB`) | **`731,0 MB` (`0,731 GB`)** | **`−52,7%`** *(nhỏ hơn cả `906,7 MB` gốc!)* |
+| **Δ RAM board (`idle → steady`)** | `+1.341 MiB` (`3.009 → 4.350`) | **`+611 MiB`** (`3.024 → 3.635`) | **`−54,4%` (`−730 MiB`)** |
+| **Process `VmRSS`** | `3.446,9 MiB` | **`1.975,2 MiB`** | **`−42,7%` (`−1.472 MiB`)** |
+| **PyTorch CUDA alloc / reserved** | `887,3 / 946,0 MiB` | **`28,3 / 40,0 MiB`** | **`−96,8%` / `−95,8%`** |
+| **Độ trễ suy luận (36 chunk)** | `125,93 ms` (p95 `126,74`) | **`117,79 ms`** (p95 **`118,63`**) | **`−6,5%` (`7,73×` vs eager `910,93 ms`)** |
+| **Điện năng (`tegrastats`, 100 ms)** | `2,67 J/chunk` | **`2,57 J/chunk`** | **`−3,6%` (`−80,6%` vs eager `13,28 J`)** |
+| **Khởi động (`serve` / warm cache)** | ~`10–15 s` | **`3,57 s`** (`1,77 s` warm) | **`~3–4×` nhanh hơn** |
+| **`lerobot` / `transformers` imported** | `True` / `True` | **`False` / `False`** | **Bỏ toàn bộ thư viện ML nặng** |
+| **Kiểm chứng vòng kín live Jetson** | `177/180` (4 suite, `126,46 ms`) | **`20/20`** (`object 10/10`, `goal 10/10`, **`117,59 ms`**) | **100% tương đương** |
+
+*\*Ghi chú bảng đa họ (mục 5): kết quả `100/100` `libero_object` đo trên full TRT wrapper có sai số **`1,10e-9`** so với Lean TRT; riêng Lean TRT đã kiểm chứng trực tiếp **`20/20`** (`libero_object` 10 task + `libero_goal` 10 task).*
+
+Dữ liệu gốc: [lean_manifest.json](../artifacts/smolvla-plus/jetson/lean/lean_manifest.json) · [verify.json](../artifacts/smolvla-plus/jetson/lean/verify.json) · [timing/benchmark.json](../artifacts/smolvla-plus/jetson/lean/timing/benchmark.json) · [memory/benchmark.json](../artifacts/smolvla-plus/jetson/lean/memory/benchmark.json) · [multisuite-lean-selective-graph-5.json](../artifacts/smolvla-plus/eval/multisuite-lean-selective-graph-5.json).
