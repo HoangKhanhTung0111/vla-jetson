@@ -8,6 +8,7 @@ The authenticated Jetson dashboard also includes a [private VLA Playground](docs
 
 - **6.60× FP16 model speedup** on 12 matched LIBERO inputs. PyTorch averaged 1,492.88 ms per chunk and TensorRT FP16 averaged 226.17 ms. [Phase 6 results](docs/PHASE6_TENSORRT_REPORT.md#matched-jetson-validation) · [Timing evidence](docs/data/phase9/libero.json)
 - **146.66 ms per chunk** for the fastest validated LIBERO configuration in the repeated Phase 6.5 study. It combines selective native W8A8, an expert CUDA Graph, and five denoising updates. The matching TensorRT FP16 graph and schedule measured 148.87 ms by the same estimator. [Phase 6.5 results](docs/PHASE6_5_PARETO_REPORT.md#repeated-jetson-timing-results) · [Pareto data](docs/data/phase65-final.json)
+- **94.60 ms per chunk, 0.653 GB deployable, and 100/100 LIBERO-Object** (129/130 across all four LIBERO suites) for the subsequent **Standalone Lean TRT + Vision SmoothQuant W8A8** deployment of `lerobot/smolvla_libero_plus` (450M) on the same Jetson Orin NX. Time-aligned async prefetch (`L=3`) eliminates 100% of 20 Hz deadline stalls (`0/589`), and visual OOD perturbations score **50/50 (100%)**. [Full report](docs/SMOLVLA_PLUS_TRT_REPORT.md) · [Summary JSON](docs/data/smolvla-plus-summary.json)
 - **Packed INT4 cut the SO-100 archive by 56.2%** while making inference slower. Profiling isolated the dense weight reconstruction and extra kernel launches. This result motivated the separate runtime experiments. [Phase 3 results](docs/PHASE3_PTQ_REPORT.md#runtime-and-model-storage) · [Phase 3.5 traces](docs/PHASE3_5_HARDWARE_REPORT.md#diagnosing-the-regression)
 
 ## Live demos
@@ -100,6 +101,23 @@ Latency is the median of three round means. The RAM column is the sampled whole-
 - **Speed-first** uses selective W8A8 with an expert CUDA Graph and five updates. **Memory-first** uses eager PyTorch FP16. **Balanced** also selects eager FP16 under the published minimax rule and tie-break. The FP16 graph-plus-five configuration is the third nondominated choice among the runtimes with matched episodes. [Decision rule and profiles](docs/PHASE6_5_PARETO_REPORT.md#deployment-frontier-and-profiles)
 - **Serving and monitoring.** Native Triton and Docker Compose passed matched action replay. On the recorded Object case, synchronous replanning succeeded for both profiles and one-step prefetch reached the step cap for both. Phase 8 monitoring changed mean loopback RTT by **+0.11%** on Speed-first and **+1.19%** on Memory-first across four replay blocks. [Scheduler and service evidence](docs/PHASE7_EDGE_REPORT.md#closed-loop-through-triton) · [Monitoring overhead](docs/PHASE8_MONITORING_REPORT.md#monitoring-overhead)
 
+## Multi-Family Edge VLA Selection & Sub-100 ms Optimization
+
+After establishing the Phase 1–9 SmolVLA 605M baseline, the project compared four VLA families for Franka Panda control on the physical **Jetson Orin NX 16GB** (`MAXN` mode `0`) across **inference latency**, **memory**, **deployable disk size**, and **task accuracy** (canonical + in-scene object-swap stress suites), then applied a four-stage optimization pipeline to `lerobot/smolvla_libero_plus` (450M).
+
+| Model family & runtime | Latency (`ms/chunk`) | Memory footprint | Disk size | Est. energy | Canonical accuracy | S0 swap (`/10`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`SmolVLA-Plus 450M` Lean TRT `b2-vis-sq`** (Orin NX, 5st) | **`94.6`** (live `93.9`) | **`VmRSS 1,946 MiB`** (`25.5 MiB` CUDA alloc) | **`0.653 GB`** | **`2.10 J`** | **`100/100`** (`129/130` 4-suite) | `2/10` |
+| `SmolVLA 605M` Speed-first TRT (Orin NX, 5st) | `146.7` | `+2,262 MiB` RAM (`2.24 GiB` CUDA) | `2.19 GB` | `2.85 J` | `94/100` | `0–1/10` |
+| `SmolVLA 605M` `vla.cpp` (Orin NX, 10st) | `315.3` | `+1,331 MiB` RAM | `1.13 GB` | `7.39 J` | — (`3/3` stock) | `1/10` |
+| `VLA-Adapter-Pro 1.47B` (RTX 4050 eager) | `152.5` (4050) | `3,629 MiB` CUDA | `2.94 GB` | — | — (`99.6%` paper) | `2/10` |
+| `π0.5-LIBERO 3B` `Q8_0` / `Q4_0` (Orin NX) | `739.3` / `749.3` | `+2,826` / `+1,844 MiB` RAM | `6.76` / `5.77 GB` | `15.33` / `15.53 J` | — (`2/2` / `1/2` S0) | **`4/10`** |
+
+- **Four-stage Jetson optimization (`lerobot/smolvla_libero_plus` 450M, `MAXN`):**
+  `torch-fp16` (`910.93 ms`, `13.28 J`, `0.912 GB`) → `trt-selective-graph-5` (`125.93 ms`, `2.67 J`, `1.544 GB`, `177/180` across 4 suites, 5-min soak `+0.58 ms` drift / `0.00 MiB` CUDA leak) → **Lean TRT** (`117.79 ms`, `2.57 J`, `0.731 GB`, `+611 MiB` RAM, zero `lerobot`/`transformers`, `mae = 1.10e-9`) → **`b2-vis-sq`** (`94.60 ms`, `2.10 J`, `0.653 GB`, **9.63× speedup**, Vision SmoothQuant W8A8 `α=0.5`, `129/130` = `99.2%`).
+- **Real-time control & visual robustness (`b2-vis-sq`, live Jetson):** Time-aligned async prefetch (`L=3`, `40` tasks) cut 20 Hz deadline misses from **`582/582` (100%) → `0/589` (0.0%)** while holding **`39/40` (97.5%)**; adding linear EEF blending (`B=4`) cut boundary velocity jump **`−49.5%`** (`0.999×` interior motion) and jerk **`−23.9%`** (`37/40`). Visual OOD perturbations (`clean`, `dark −35%`, `bright +35%`, Gaussian `σ=10`, `shift 8 px`) scored **`50/50` (100%)**.
+- **Reports:** [SmolVLA-Plus TRT & multi-family report](docs/SMOLVLA_PLUS_TRT_REPORT.md) · [Summary JSON](docs/data/smolvla-plus-summary.json) · [π0.5 prompt pilot](docs/PI05_PROMPT_PILOT.md) · [Alternative checkpoints](docs/ALT_CHECKPOINTS_PILOT.md) · [LangGap fine-tuning](docs/LANGGAP_LORA_PILOT_REPORT.md).
+
 ## Reproduce
 
 A standard Python 3.10+ installation can run the public evidence check and portable tests from the repository root. Hardware-specific tests skip when their prerequisites are absent.
@@ -123,6 +141,7 @@ python3 -m venv --without-pip .venv
 | TensorRT exports, native INT8 verification and repeated Pareto runs | [TensorRT workflow](docs/REMOTE_WORKFLOW.md#phase-6-tensorrt-libero) · [Phase 6.5 measurement workflow](docs/REMOTE_WORKFLOW.md#phase-65-libero-pareto-analysis) |
 | Triton, gRPC and the authenticated dashboard | [Native Triton and pinned image](deploy/phase7/README.md) · [Compose overlay, SSH and monitoring](docs/REMOTE_WORKFLOW.md#phase-8-jetson-dashboard) |
 | Audit numeric claims and find raw sources | [Evidence index](docs/PHASE9_EVIDENCE_INDEX.md) · [Technical synthesis](docs/PHASE9_TECHNICAL_REPORT.md) |
+| `smolvla_libero_plus` Lean TRT, SmoothQuant, async & OOD eval | [Report & commands](docs/SMOLVLA_PLUS_TRT_REPORT.md) · [scripts](scripts/smolvla_plus_trt.py) · [lean](scripts/smolvla_plus_lean.py) · [step2](scripts/smolvla_plus_step2.py) · [async](scripts/eval_async_control.py) · [OOD](scripts/eval_ood_robustness.py) |
 
 ## Limitations and negative results
 

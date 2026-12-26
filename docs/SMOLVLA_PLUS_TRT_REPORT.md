@@ -224,3 +224,20 @@ Dữ liệu gốc: [profile-lean.json](../artifacts/smolvla-plus/jetson/step2/pr
   3. **Đánh đổi trung thực:** `B=4` khiến số bước TB tăng `151,2 → 164,6` và trượt thêm 2 task dài hạn `libero_10` (`t=3` đóng ngăn kéo và `t=8` đặt 2 ấm moka). Trên hệ thực tế, **`async-l3` (`39/40`, 0% stall)** là lựa chọn an toàn nhất cho tác vụ đa bước chính xác cao; có thể bật blending nhẹ hơn (`B=2`) khi ưu tiên độ êm cơ khí.
 
 Các ca trượt cụ thể: `sync` (`libero_goal t=3`); `async-l3` (`libero_goal t=6`); `async-l3-blend` (`libero_goal t=6`, `libero_10 t=3`, `libero_10 t=8`). Dữ liệu gốc: [async-control-b2-vis-sq.json](../artifacts/smolvla-plus/eval/async-control-b2-vis-sq.json).
+
+## 10. Độ bền thị giác ngoài phân phối (`Visual OOD Robustness`, 50 episode trên `b2-vis-sq`)
+
+[eval_ood_robustness.py](../scripts/eval_ood_robustness.py) kiểm tra độ bền của **Vision SmoothQuant W8A8 (`b2-vis-sq`)** trên **10 task** (`libero_object 0..4` + `libero_spatial 0..4`, `state=0`, `seed=42`, `H=10`) × **5 điều kiện nhiễu RGB** tất định = **50 episode** trên Jetson Orin NX thật (`MAXN` mode `0`, độ trễ inference ổn định `~93,9–94,6 ms`):
+
+| Điều kiện ảnh đầu vào | Mô tả | `libero_object` | `libero_spatial` | Tổng đạt | Số bước TB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `clean` | Ảnh gốc | 5/5 | 5/5 | **10/10 (100,0%)** | 116,5 |
+| `dark_0.65` | Giảm sáng `−35%` | 5/5 | 5/5 | **10/10 (100,0%)** | 115,8 |
+| `bright_1.35` | Tăng sáng / lóa `+35%` | 5/5 | 5/5 | **10/10 (100,0%)** | 117,5 |
+| `noise_s10` | Nhiễu Gaussian `σ = 10/255` | 5/5 | 5/5 | **10/10 (100,0%)** | 115,9 |
+| `shift_8px` | Lệch camera `8 px` (edge-pad) | 5/5 | 5/5 | **10/10 (100,0%)** | 116,8 |
+| **Tổng cộng** | **5 điều kiện × 10 task** | **25/25** | **25/25** | **50/50 (100,0%)** | — |
+
+Kết quả này xác nhận cả dữ liệu đa dạng của `libero_plus` lẫn **SmoothQuant W8A8** trên nhánh Vision giữ nguyên độ bền tuyệt đối trước thay đổi ánh sáng, nhiễu cảm biến và sai lệch lắp đặt camera nhỏ. *(Ghi chú phạm vi: bài test dùng `state=0` trên 10 task đầu; chưa bao gồm che khuất vật nặng hoặc đổi nền/bố cục lớn.)*
+
+Tóm tắt dữ liệu công khai (không đường dẫn cá nhân): [smolvla-plus-summary.json](data/smolvla-plus-summary.json). Dữ liệu gốc: [ood-robustness-b2-vis-sq.json](../artifacts/smolvla-plus/eval/ood-robustness-b2-vis-sq.json).
