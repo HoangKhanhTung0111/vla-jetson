@@ -263,6 +263,9 @@ def main():
             tasks = list(range(args.limit_tasks if args.limit_tasks else 10))
             episodes = []
             for task_id in tasks:
+                if all((task_id, s) in done_map for s in range(10)):
+                    episodes.extend(done_map[(task_id, s)] for s in range(10))
+                    continue
                 env, contract = make_env("libero_object", task_id=task_id, init_state=0)
                 try:
                     for state in range(10):

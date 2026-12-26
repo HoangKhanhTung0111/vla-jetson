@@ -94,7 +94,8 @@ Dựa trên bốn tiêu chí kỹ thuật cụ thể cho bài toán điều khi�
 
 | Họ mô hình & cấu hình triển khai | Tốc độ suy luận (`ms/chunk`) | RAM / GPU memory | Dung lượng đĩa | Điện năng (`J/chunk`) | `libero_object` chuẩn | S2 gốc / Free-form gốc | S0 đổi vật (`/10`) | Vai trò kỹ thuật phù hợp |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | --- |
-| **`SmolVLA-Plus 450M` Lean TRT Selective-Graph-5** (Orin NX, 5st) | **`117,8 ms`** (p95 `118,6`) | **`+611 MiB` RAM** (`28,3 MiB` CUDA alloc) | **`0,731 GB`** (engine `633 MB` + `98 MB`) | **`2,57 J`** | **`100/100`**\* (`20/20` Lean) | `3/3` / `0/3` | `2/10` | **Tối ưu nhất mọi mặt trên edge** (bỏ `lerobot`/`transformers` & weights trùng) |
+| **`SmolVLA-Plus 450M` Lean TRT `b2-vis-sq`** (Orin NX, 5st, Vision SQ W8A8) | **`94,6 ms`** (p95 `94,8`, live `93,9`) | **`VmRSS 1.946 MiB`** (`25,5 MiB` CUDA alloc) | **`0,653 GB`** (engine `555 MB` + `98 MB`) | **`2,10 J`** | **`100/100`** (`129/130` 4 suite) | — | — | **Đỉnh Pareto mới trên edge (< 100 ms, 99,2% đa suite)** |
+| `SmolVLA-Plus 450M` Lean TRT Selective-Graph-5 (Orin NX, 5st) | `117,8 ms` (p95 `118,6`) | `+611 MiB` RAM (`28,3 MiB` CUDA alloc) | `0,731 GB` (engine `633 MB` + `98 MB`) | `2,57 J` | `100/100`\* (`20/20` Lean) | `3/3` / `0/3` | `2/10` | Mốc Vision FP16 bit-exact (`mae = 1,10e-9`) |
 | `SmolVLA-Plus 450M` TRT Selective-Graph-5 (full wrapper) | `125,9 ms` (p95 `126,7`) | `+1.341 MiB` RAM (`946 MiB` CUDA res) | `1,54 GB` (`907 MB` + `633 MB`) | `2,67 J` | `100/100` (`177/180` 4 suite) | `3/3` / `0/3` | `2/10` | Mốc TRT trước khi bỏ PyTorch weights trùng |
 | `SmolVLA-Plus 450M` TRT Selective-Graph-10 (Orin NX, 10st) | `149,7 ms` (p95 `150,8`) | ~`+1.341 MiB` RAM | `1,54 GB` | `3,19 J` | — (MAE `0,00146`) | — | — | Điểm cân bằng giữ đủ 10 bước flow |
 | `SmolVLA 605M` Speed-first TRT (Orin NX, 5st) | `146,7 ms` (p95 `147,6`) | `+2.262 MiB`\* RAM (`2,24 GiB` CUDA) | `2,19 GB` (engine `963 MB`) | `2,85 J` | `94/100` | `2/3` / `0/3` (eager) | `0–1/10` | Mốc baseline Phase 6.5 (bị thay thế hoàn toàn bởi bản 450M) |
@@ -150,3 +151,55 @@ Dữ liệu gốc: [soak.json](../artifacts/smolvla-plus/jetson/soak-sel-g5/soak
 *\*Ghi chú bảng đa họ (mục 5): kết quả `100/100` `libero_object` đo trên full TRT wrapper có sai số **`1,10e-9`** so với Lean TRT; riêng Lean TRT đã kiểm chứng trực tiếp **`20/20`** (`libero_object` 10 task + `libero_goal` 10 task).*
 
 Dữ liệu gốc: [lean_manifest.json](../artifacts/smolvla-plus/jetson/lean/lean_manifest.json) · [verify.json](../artifacts/smolvla-plus/jetson/lean/verify.json) · [timing/benchmark.json](../artifacts/smolvla-plus/jetson/lean/timing/benchmark.json) · [memory/benchmark.json](../artifacts/smolvla-plus/jetson/lean/memory/benchmark.json) · [multisuite-lean-selective-graph-5.json](../artifacts/smolvla-plus/eval/multisuite-lean-selective-graph-5.json).
+
+## 8. Profile điểm nghẽn & tối ưu sâu `Vision SmoothQuant W8A8` (`94,60 ms`, `0,653 GB`, `129/130`)
+
+Pipeline [smolvla_plus_step2.py](../scripts/smolvla_plus_step2.py) đo breakdown bằng CUDA Event trong `lean-selective-graph-5` (`116,95 ms` GPU), calibrate activation theo từng kênh trên split tách biệt của Phase 6, export `vision_b2` (`[2, 3, 512, 512]`), và so sánh đối chứng **Outlier-Skip W8A8** (`absmax ≤ 50`) với **SmoothQuant W8A8** (`α = 0,5`) trên cả `vision_b2` lẫn `prefix`.
+
+### 8.1. Breakdown CUDA Event (`lean-selective-graph-5`, 36 chunk, `MAXN`)
+
+| Nhánh | Mean (ms) | p95 (ms) | Tỷ trọng GPU |
+| --- | ---: | ---: | ---: |
+| `vision_cam0` (FP16) | 35,02 | 36,03 | **29,9%** |
+| `vision_cam1` (FP16) | 34,76 | 35,60 | **29,7%** |
+| `prefix_prep` | 0,18 | 0,19 | 0,2% |
+| `prefix_trt` (FP16) | 23,24 | 23,31 | 19,9% |
+| `expert_graph_5st` (W8A8) | 23,71 | 23,74 | 20,3% |
+| **Tổng GPU** (`total_gpu`) | **116,95** | **118,30** | **100,0%** |
+
+`vision` chiếm tới **59,6% (`69,77 ms`)**. Dữ liệu calibration cho thấy phân bố outlier rất cô đặc: `prefix` (`112` layer) chỉ có đúng **2** layer vượt ngưỡng `50` (`layers.3.mlp.down_proj = 452,5`, `layers.13.mlp.down_proj = 67,6`), còn `vision` (`72` layer) chỉ vượt `80` ở `encoder.layers.10..11` (đỉnh `113,1`).
+
+### 8.2. Kết quả build engine TensorRT 10.3 & ma trận ablation 7 cấu hình
+
+- `vision_b2.plan` (FP16): `197,59 MB` (`0` INT8) · `vision_b2_w8_skip.plan` (`69/73`): `124,14 MB` (`92/143` INT8) · `vision_b2_w8_sq.plan` (SmoothQuant `72/73`): **`120,25 MB` (`108/166` INT8)**.
+- `prefix_w8_skip.plan` (`105/107`): `163,75 MB` (`166/341` INT8) · `prefix_w8_sq.plan` (SmoothQuant `107/107`): **`158,97 MB` (`153/341` INT8)**.
+
+| Cấu hình (`vision_batch=2`, 36 chunk, `MAXN`) | Dung lượng (MB) | Mean (ms) | p95 (ms) | Điện năng (J/chunk) | `MAE vs lean` | `MAE vs torch 10st` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `lean-selective-graph-5` (mốc Bước 1, `b1`) | 731,00 | 117,79 | 118,63 | 2,573 | 0,00000 | 0,00569 |
+| `b2-fp16` (chỉ gộp batch 2 FP16) | 730,82 | 118,47 | 120,01 | 2,680 | 0,00242 | 0,00569 |
+| `b2-pfx-skip` (chỉ Prefix outlier-skip W8A8) | 593,81 | 117,61 | 118,38 | 2,607 | 0,01565 | 0,01597 |
+| `b2-pfx-sq` (chỉ Prefix SmoothQuant W8A8) | 589,03 | 118,34 | 120,26 | 2,613 | 0,02145 | 0,02154 |
+| `b2-vis-skip` (Vision outlier-skip W8A8) | 657,36 | **94,42** | 95,09 | 2,096 | 0,01154 | 0,01284 |
+| **`b2-vis-sq` (Vision SmoothQuant W8A8 — chọn)** | **653,47** | **94,60** | **94,78** | **2,098** | **0,00685** | **0,00910** |
+| `b2-all-skip` (Vision + Prefix skip) | 520,36 | 94,68 | 96,78 | 2,072 | 0,01949 | 0,01995 |
+| `b2-all-sq` (Vision + Prefix SmoothQuant) | **511,69** | **93,48** | **93,62** | **2,027** | 0,02282 | 0,02320 |
+
+- **Hai phát hiện định lượng chính:**
+  1. Trên Orin NX, **`vision_b2` bị giới hạn tính toán (compute-bound)** nên INT8 IMMA cắt mạnh **`−23,2 ms` (`−19,7%` toàn mạng)**; ngược lại **`prefix` (`seq=305`) bị giới hạn băng thông** nên W8A8 giảm `137 MB` nhưng hầu như không giảm độ trễ (`~0,9 ms`).
+  2. **SmoothQuant (`α=0,5`) cắt 40,6% sai số** của Vision W8A8 so với Outlier-Skip (`0,01154 → 0,00685` MAE vs lean) mà giữ nguyên tốc độ (`94,60` vs `94,42 ms`).
+- **Bộ nhớ `--memory-stages`:**
+  - **`b2-vis-sq`:** `idle 1.876 → steady 2.685 MiB` (`+809 MiB`), **`VmRSS = 1.946,2 MiB`**, PyTorch CUDA **`25,5 / 40,0 MiB`**, `cold_load = 3,59 s` khi khởi động server.
+  - `b2-all-sq`: `idle 2.036 → steady 2.727 MiB` (`+691 MiB`), `VmRSS = 1.854,0 MiB`, CUDA `25,5 / 40,0 MiB`, `cold_load = 1,85 s`.
+
+### 8.3. Kiểm chứng vòng kín `b2-vis-sq` trên Jetson thật (`129/130`, `99,2%`)
+
+| Suite | Đạt / Tổng | Tỷ lệ | Số bước TB | Latency server TB | Ghi chú |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `libero_object` (chuẩn 10×10) | **100 / 100** | **100,0%** | — | **93,85 ms** | Khớp `initial_sha256` 100/100 |
+| `libero_spatial` (10×1) | **10 / 10** | **100,0%** | 103,4 | — | Không có ca trượt |
+| `libero_goal` (10×1) | **9 / 10** | **90,0%** | 120,0 | — | `t=3, s=0` (`300/300`): *"open the top drawer and put the bowl inside"* |
+| `libero_10` (Long, 10×1) | **10 / 10** | **100,0%** | 249,8 | — | Không có ca trượt |
+| **Tổng cộng** | **129 / 130** | **99,2%** | — | **93,85–93,86 ms** | **Nhanh gấp 9,63× so với PyTorch FP16 eager (`910,93 ms`)** |
+
+Dữ liệu gốc: [profile-lean.json](../artifacts/smolvla-plus/jetson/step2/profile-lean.json) · [step2/bench](../artifacts/smolvla-plus/jetson/step2/bench/) · [libero-object-100-b2-vis-sq.json](../artifacts/smolvla-plus/eval/libero-object-100-b2-vis-sq.json) · [multisuite-b2-vis-sq.json](../artifacts/smolvla-plus/eval/multisuite-b2-vis-sq.json).
