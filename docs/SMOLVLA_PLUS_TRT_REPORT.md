@@ -203,3 +203,24 @@ Pipeline [smolvla_plus_step2.py](../scripts/smolvla_plus_step2.py) đo breakdown
 | **Tổng cộng** | **129 / 130** | **99,2%** | — | **93,85–93,86 ms** | **Nhanh gấp 9,63× so với PyTorch FP16 eager (`910,93 ms`)** |
 
 Dữ liệu gốc: [profile-lean.json](../artifacts/smolvla-plus/jetson/step2/profile-lean.json) · [step2/bench](../artifacts/smolvla-plus/jetson/step2/bench/) · [libero-object-100-b2-vis-sq.json](../artifacts/smolvla-plus/eval/libero-object-100-b2-vis-sq.json) · [multisuite-b2-vis-sq.json](../artifacts/smolvla-plus/eval/multisuite-b2-vis-sq.json).
+
+## 9. Điều khiển bất đồng bộ & làm mượt chuyển chunk (`Async Overlap + Action Blending`)
+
+[eval_async_control.py](../scripts/eval_async_control.py) kiểm chứng **120 episode ghép cặp** (`40 task × 3 chế độ` trên đủ 4 suite `object`, `spatial`, `goal`, `libero_10`, `state=0`, `seed=42`, `H=10`, khớp `initial_sha256` **120/120**, `SHA_MISMATCHES = 0`) trực tiếp qua server Jetson **`b2-vis-sq`** (`MAXN` mode `0`):
+
+- **`sync` (`L=0, B=0`):** đợi đồng bộ tại mỗi biên chunk (`step = 0, 10, 20, ...`); deadline `20 Hz` là **`50 ms`**.
+- **`async-l3` (`L=3, B=0`):** gửi prefetch nền tại `step = kH - 3` (`150 ms` trước biên ở `20 Hz`), tiêu thụ action căn chỉnh thời gian `C_new[3 + j]` (không trễ pha); deadline async là **`150 ms`**.
+- **`async-l3-blend` (`L=3, B=4`):** thêm làm mượt tuyến tính `4` bước đầu biên trên **6 bậc EEF (`0..5`)** với trọng số `w ∈ {0,2; 0,4; 0,6; 0,8}`, giữ nguyên gripper (`dim 6`) sắc nét.
+
+| Chế độ (`40` task, `H=10`) | Đạt (`/40`) | `object` / `spatial` / `goal` / `10` | `boundary_jump` L2 (mean / p95 / max) | Tỷ lệ jump / interior | `jerk` L2 (mean / p95) | Jetson `server_ms` (mean / p95) | Deadline miss `20 Hz` | Stall mean / max |
+| --- | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sync` (`L=0, B=0`) | **39/40** (97,5%) | 10 / 10 / 9 / 10 | 0,1462 / 0,3522 / 0,7620 | 2,045× | 0,0770 / 0,2026 | 99,42 / 99,95 ms | 582/582 (**100,0%**) | 49,42 / 56,46 ms |
+| **`async-l3` (`L=3, B=0`)** | **39/40** (97,5%) | 10 / 10 / 9 / 10 | 0,1399 / 0,3621 / 0,9604 | 1,944× | 0,0732 / 0,1892 | 99,39 / 99,99 ms | **0/589 (0,0%)** | **0,0 / 0,0 ms** |
+| **`async-l3-blend` (`L=3, B=4`)** | 37/40 (92,5%) | 10 / 10 / 9 / 8 | **0,0739 / 0,2019 / 0,3518** (−49,5%) | **0,999×** | **0,0586 / 0,1441** (−23,9%) | 99,42 / 99,99 ms | **0/635 (0,0%)** | **0,0 / 0,0 ms** |
+
+- **Ba kết luận kỹ thuật điều khiển rõ ràng:**
+  1. **Xóa 100% stall `20 Hz`:** Nhờ latency server chỉ `~99,4 ms` (`inf ~94,1 ms` + prep/post `~5,3 ms`), prefetch `L=3` (`150 ms`) đưa deadline miss từ **`582/582` (100%)** về **`0/1.224` (0,0%)** ở cả hai chế độ async (`0,0 ms` stall tối đa).
+  2. **Làm mượt biên tuyệt đối:** `async-l3-blend` kéo `boundary_jump` từ `0,1462 → 0,0739` (**−49,5%** mean, **−53,8%** max), đưa tỷ lệ `jump/interior` từ `2,045×` về đúng **`0,999×`** (bằng chuyển động trơn trong chunk), và giảm `jerk` **`−23,9%` mean / `−28,9%` p95**.
+  3. **Đánh đổi trung thực:** `B=4` khiến số bước TB tăng `151,2 → 164,6` và trượt thêm 2 task dài hạn `libero_10` (`t=3` đóng ngăn kéo và `t=8` đặt 2 ấm moka). Trên hệ thực tế, **`async-l3` (`39/40`, 0% stall)** là lựa chọn an toàn nhất cho tác vụ đa bước chính xác cao; có thể bật blending nhẹ hơn (`B=2`) khi ưu tiên độ êm cơ khí.
+
+Các ca trượt cụ thể: `sync` (`libero_goal t=3`); `async-l3` (`libero_goal t=6`); `async-l3-blend` (`libero_goal t=6`, `libero_10 t=3`, `libero_10 t=8`). Dữ liệu gốc: [async-control-b2-vis-sq.json](../artifacts/smolvla-plus/eval/async-control-b2-vis-sq.json).
