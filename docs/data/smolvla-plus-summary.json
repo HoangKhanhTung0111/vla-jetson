@@ -41,6 +41,62 @@
       "cuda_alloc_mib": 25.5,
       "mae_vs_lean": 0.006847056423594905,
       "mae_vs_torch_10st": 0.009095215513927023
+    },
+    "zerotorch_py": {
+      "runtime": "b2-vis-sq-zerotorch-py",
+      "torch_imported": false,
+      "mean_ms": 100.31,
+      "p95_ms": 100.53,
+      "server_mean_ms": 138.67,
+      "prepare_mean_ms": 38.09,
+      "post_mean_ms": 0.15,
+      "cold_load_seconds": 1.788,
+      "vm_rss_mib": 1238.3,
+      "vm_hwm_mib": 1451.6,
+      "ram_delta_mib": 383,
+      "energy_j_per_chunk": 2.497,
+      "mae_vs_b2_vis_sq": 0.005497801541104785
+    },
+    "pure_cpp_nograph": {
+      "runtime": "b2-vis-sq-pure-cpp-nograph",
+      "torch_imported": false,
+      "use_cuda_graph": false,
+      "mean_ms": 101.07,
+      "p95_ms": 101.59,
+      "total_mean_ms": 101.2,
+      "total_p95_ms": 101.69,
+      "cold_load_seconds": 1.138,
+      "vm_rss_mib": 1174.9,
+      "vm_hwm_mib": 1177.9
+    },
+    "pure_cpp_graph": {
+      "runtime": "b2-vis-sq-pure-cpp-cuda-graph",
+      "torch_imported": false,
+      "use_cuda_graph": true,
+      "mean_ms": 90.57,
+      "p95_ms": 90.69,
+      "total_mean_ms": 90.7,
+      "total_p95_ms": 91.16,
+      "cold_load_seconds": 1.184,
+      "vm_rss_mib": 1216.7,
+      "vm_hwm_mib": 1219.6
+    },
+    "cpp_so": {
+      "runtime": "b2-vis-sq-cpp-so",
+      "torch_imported": false,
+      "tensorrt_py_imported": false,
+      "use_cuda_graph": true,
+      "mean_ms": 90.28,
+      "p95_ms": 90.49,
+      "server_mean_ms": 90.55,
+      "cold_load_seconds": 1.137,
+      "vm_rss_mib": 1264.8,
+      "vm_hwm_mib": 1264.8,
+      "ram_delta_mib": 441,
+      "energy_j_per_chunk": 1.973,
+      "mae_vs_b2_vis_sq": 0.005979719905183695,
+      "parity_graph_vs_nograph_mae": 0.0,
+      "parity_pure_cpp_vs_so_mae": 3.45239904597456e-07
     }
   },
   "soak_5min": {
@@ -66,6 +122,17 @@
       "libero_goal": "9/10",
       "libero_10": "10/10",
       "live_server_inf_ms": 93.85
+    },
+    "b2_vis_sq_cpp_so_20ep": {
+      "libero_object": "10/10",
+      "libero_goal": "10/10",
+      "total": "20/20",
+      "rate_pct": 100.0,
+      "libero_object_mean_steps": 132.4,
+      "libero_goal_mean_steps": 107.3,
+      "live_server_inf_ms": 90.78,
+      "cold_load_seconds": 1.227,
+      "torch_imported": false
     }
   },
   "async_control": {

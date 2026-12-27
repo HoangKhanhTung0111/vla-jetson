@@ -241,3 +241,30 @@ Các ca trượt cụ thể: `sync` (`libero_goal t=3`); `async-l3` (`libero_goa
 Kết quả này xác nhận cả dữ liệu đa dạng của `libero_plus` lẫn **SmoothQuant W8A8** trên nhánh Vision giữ nguyên độ bền tuyệt đối trước thay đổi ánh sáng, nhiễu cảm biến và sai lệch lắp đặt camera nhỏ. *(Ghi chú phạm vi: bài test dùng `state=0` trên 10 task đầu; chưa bao gồm che khuất vật nặng hoặc đổi nền/bố cục lớn.)*
 
 Tóm tắt dữ liệu công khai (không đường dẫn cá nhân): [smolvla-plus-summary.json](data/smolvla-plus-summary.json). Dữ liệu gốc: [ood-robustness-b2-vis-sq.json](../artifacts/smolvla-plus/eval/ood-robustness-b2-vis-sq.json).
+
+## 11. Loại bỏ hoàn toàn PyTorch: Zero-Torch Python (`ctypes`) vs C++/CUDA `libnvinfer` thuần
+
+Dù `lean-selective-graph-5` và `b2-vis-sq` đã gỡ `lerobot` và `transformers`, process Python vẫn nạp `torch` / `libtorch_cuda.so` (~`1,1–1,2 GiB` RSS nền), khiến `VmRSS` chạm `1.946 MiB` và `cold_load` mất `3,59 s`. Để phá trần bộ nhớ này trên **`b2-vis-sq`** (`0,653 GB`), project triển khai và đo đối chứng cả hai hướng **Zero-Torch** trên Jetson Orin NX (`MAXN` mode `0`, 12 input × 3 lượt = 36 chunk, 5 bước khử nhiễu):
+
+- **Cách A — Zero-Torch Python** ([smolvla_plus_zerotorch.py](../scripts/smolvla_plus_zerotorch.py)): gọi trực tiếp `tensorrt` + `ctypes libcudart.so` + `numpy` + `tokenizers` + `safetensors.numpy`, **không import `torch`**, không dùng CUDA Graph.
+- **Cách B1 — C++/CUDA thuần** ([smolvla_trt.h](../cpp/smolvla_trt.h), [smolvla_trt.cu](../cpp/smolvla_trt.cu), [smolvla_trt_bench.cpp](../cpp/smolvla_trt_bench.cpp)): biên dịch bằng `nvcc -O3 -std=c++17 -arch=sm_87` với `libnvinfer` 10.3 + `libcudart`, tự đọc `safetensors`, **3 kernel CUDA gộp** (`preprocess_rgb_b2_kernel` bilinear trên GPU, `scale_copy_half_kernel`, `euler_step_{half,float}_kernel`) và **CUDA Graph 5 bước thường trú GPU** (so sánh `graph=0` vs `graph=1`).
+- **Cách B2 — Server `libsmolvla_trt.so` + Python Zero-Torch** ([smolvla_plus_cpp_serve.py](../scripts/smolvla_plus_cpp_serve.py)): bọc `libsmolvla_trt.so` qua `ctypes` + `tokenizers` + `HTTPServer` (`torch_imported: false`, `tensorrt_py_imported: false`).
+
+| Runtime (`b2-vis-sq`, 5 bước, `MAXN`) | `torch` | `inf_mean` / `p95` (ms) | `server`/`total` (ms) | Prep + Post (ms) | `cold_load` (s) | `VmRSS` / `VmHWM` (MiB) | `ΔRAM` board (MiB) | Năng lượng (J/chunk) | MAE vs `b2-vis-sq` |
+| --- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PyTorch Lean (`b2-vis-sq`) | Có | 94,60 / 94,78 | 99,42 | ~4,8 | 3,59 | 1.946,2 / — | +809 | 2,098 | 0 (ref) |
+| **Cách A: Zero-Torch Python** (`graph=0`) | **Không** | 100,31 / 100,53 | 138,67 | 38,24 (CPU NumPy) | 1,79 | 1.238,3 / 1.451,6 | **+383** | 2,497 | 0,00550 |
+| **Cách B1: C++ thuần** (`graph=0`) | **Không** | 101,07 / 101,59 | 101,20 | **0,13** (GPU fused) | 1,14 | **1.174,9 / 1.177,9** | — | — | — |
+| **Cách B1: C++ thuần** (`graph=1`) | **Không** | 90,57 / 90,69 | 90,70 | **0,13** (GPU fused) | 1,18 | 1.216,7 / 1.219,6 | — | — | — |
+| **Cách B2: C++ `.so` Server** (`graph=1`) | **Không** | **90,28 / 90,49** | **90,55** | **0,27** (ctypes + GPU) | **1,14** | 1.264,8 / 1.264,8 | +441 | **1,973** | 0,00598 |
+
+*(So với full TensorRT `trt-selective-graph-5`: `ΔRAM` giảm từ `+1.341 → +383/+441 MiB`, tức **−67,1% đến −71,4%**, năng lượng lần đầu xuống dưới `2,0 J/chunk` còn **`1,973 J`**, và `cold_load` giảm **3,16×** từ `3,59 → 1,14 s`.)*
+
+- **Độ khớp số học (parity):**
+  - CUDA Graph 5 bước vs không graph trong C++: **`mae = 0,0`**, **`max = 0,0`** (khớp bit-exact).
+  - C++ thuần (`smolvla_trt_cpp_bench`) vs C++ `.so` server (`smolvla_plus_cpp_serve.py`): **`mae = 3,45e-7`**, **`max = 5,00e-6`** (chỉ là sai số làm tròn khi ghi JSON).
+  - Drift của Cách A (`0,00550`) và Cách B2 (`0,00598`) so với `b2-vis-sq` PyTorch đến từ khác biệt nhỏ khi resize bilinear RGB (đôi khi làm lật 1 bước gripper quanh ngưỡng `0,0` nên `max_abs ≈ 1,96–2,00`).
+- **Nghiệm thu closed-loop live Jetson (20 episode, `H=10`, `MAXN` mode `0`):** server **`b2-vis-sq-cpp-so`** đạt **`20 / 20` (100,0%)** gồm `libero_object` **`10/10`** (`132,4` bước TB) và `libero_goal` **`10/10`** (`107,3` bước TB), độ trễ suy luận live **`90,78 ms/chunk`**, `cold_load = 1,227 s`, xác nhận `torch_imported = false`, `tensorrt_py_imported = false`.
+- **Nhận xét triển khai:** Cách A cho thấy gỡ PyTorch đã cắt ~`708 MiB` `VmRSS` ngay, nhưng bị nghẽn `38,09 ms` do resize NumPy trên CPU và thiếu CUDA Graph. Cách B2 (`libsmolvla_trt.so` + GPU fused preprocess + CUDA Graph 5 bước) giải quyết trọn vẹn cả **tốc độ (`90,55 ms` server, `−8,9 ms` vs PyTorch Lean)**, **bộ nhớ (`VmRSS 1.265 MiB`, `ΔRAM +441 MiB`)**, **năng lượng (`1,973 J/chunk`)**, lẫn **thời gian nạp (`1,14 s`)**.
+
+Dữ liệu gốc: [zerotorch/benchmark.json](../artifacts/smolvla-plus/jetson/zerotorch/benchmark.json) · [cpp/cpp_bench.json](../artifacts/smolvla-plus/jetson/cpp/cpp_bench.json) · [cpp/cpp_bench_nograph.json](../artifacts/smolvla-plus/jetson/cpp/cpp_bench_nograph.json) · [cpp/benchmark.json](../artifacts/smolvla-plus/jetson/cpp/benchmark.json) · [multisuite-b2-vis-sq-cpp-so.json](../artifacts/smolvla-plus/eval/multisuite-b2-vis-sq-cpp-so.json).

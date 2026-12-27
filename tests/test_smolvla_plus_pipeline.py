@@ -108,6 +108,16 @@ class TestSmolVLAPlusHelpers(unittest.TestCase):
         self.assertEqual(res["clean"]["rate_pct"], 100.0)
         self.assertEqual(res["dark_0.65"]["rate_pct"], 0.0)
 
+    def test_zerotorch_summary_entries(self):
+        summary_path = Path("docs/data/smolvla-plus-summary.json")
+        data = json.loads(summary_path.read_text(encoding="utf-8"))
+        stages = data["stages"]
+        for key in ("zerotorch_py", "pure_cpp_graph", "cpp_so"):
+            self.assertIn(key, stages)
+            self.assertIs(stages[key]["torch_imported"], False)
+        self.assertLess(stages["pure_cpp_graph"]["mean_ms"], 95.0)
+        self.assertLess(stages["cpp_so"]["mean_ms"], 95.0)
+
 
 if __name__ == "__main__":
     unittest.main()
