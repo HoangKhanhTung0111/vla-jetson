@@ -81,7 +81,7 @@ In a separate **100-pair LIBERO-Object evaluation**, original PyTorch on an RTX 
 The next language-grounding studies are specified in the [LIBERO-CF and training-free CAG plan](docs/LIBERO_CF_CAG_PLAN.md) and [LangGap LoRA feasibility report](docs/LANGGAP_LORA_FEASIBILITY.md).
 
 | Phase 6.5 configuration | Model ms/chunk | Peak board RAM (MiB) | Traced steady CUDA (GiB) | Deployable GB | Est. board J/chunk | FP16 drift MAE | Held-out success |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | PyTorch FP16 | 1,492.96 | 6,149 | 1.569 | 1.22 | 17.23 | 0.00000 | 2/4 |
 | PyTorch static FP16 | 1,476.63 | 6,275 | 1.569 | 1.22 | 17.20 | 0.00016 | — |
 | TensorRT FP16 | 226.89 | 7,253 | 2.656 | 2.23 | 4.19 | 0.00066 | 2/4 |
@@ -107,6 +107,7 @@ After establishing the Phase 1–9 SmolVLA 605M baseline, the project compared f
 
 | Model family & runtime | Latency (`ms/chunk`) | Memory footprint | Disk size | Est. energy | Canonical accuracy | S0 swap (`/10`) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`SmolVLA-Plus 450M` Zero-Torch C++/CUDA `b2-vis-sq-cpp-so`** (Orin NX, 5st) | **`90.3`** (srv `90.6`) | **`VmRSS 1,265 MiB`** (`+441 MiB` RAM, no PyTorch) | **`0.653 GB`** | **`1.97 J`** | **`20/20`** live (`object`+`goal`) | `2/10` (ref) |
 | **`SmolVLA-Plus 450M` Lean TRT `b2-vis-sq`** (Orin NX, 5st) | **`94.6`** (live `93.9`) | **`VmRSS 1,946 MiB`** (`25.5 MiB` CUDA alloc) | **`0.653 GB`** | **`2.10 J`** | **`100/100`** (`129/130` 4-suite) | `2/10` |
 | `SmolVLA 605M` Speed-first TRT (Orin NX, 5st) | `146.7` | `+2,262 MiB` RAM (`2.24 GiB` CUDA) | `2.19 GB` | `2.85 J` | `94/100` | `0–1/10` |
 | `SmolVLA 605M` `vla.cpp` (Orin NX, 10st) | `315.3` | `+1,331 MiB` RAM | `1.13 GB` | `7.39 J` | — (`3/3` stock) | `1/10` |
