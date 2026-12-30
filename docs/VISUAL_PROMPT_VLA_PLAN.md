@@ -1,6 +1,6 @@
 # Kế hoạch triển khai: Two-Stage Visual-Prompted Edge VLA (`feat/visual-prompt-vla`)
 
-> **Trạng thái:** Branch mới tách từ `main` (`438940b`). Nhánh `main` giữ nguyên toàn bộ kết quả tối ưu C++/CUDA TensorRT (`90,28 ms`, `0,653 GB`, `1,973 J/chunk`, `129/130` 4 suite, `20/20` live). **ĐÃ HOÀN THÀNH TOÀN BỘ PHASE 0–5 (`\$0` Modal ở Phase 5, tổng chi phí toàn branch `~\$9,3–\$9,8 / \$12,00`).** Checkpoint `vp-v2-1200ep-s3000` đã chạy thực tế trên **Jetson Orin NX 16 GB** (`MAXN` mode `0`, TensorRT 10.3 `b2-vis-sq`, Zero-Torch C++/CUDA `libsmolvla_trt.so`): **`93,05 ms`** (`d=5`, `chunk_mae_mean = 0,000937`, `ΔRAM = +356 MiB`, `2,09 J/chunk`) và **`118,02 ms`** (`d=10`, `2,607 J/chunk`, live `2.033` chunk `0/2.033 = 0,0%` deadline miss `20 Hz, h=5`); đồng thời chạy song song (co-resident) cả **System 1 + System 2** chỉ dùng **`7.330,6 / 15.655,7 MiB` (`8,13 GiB` RAM trống)**.
+> **Trạng thái:** Branch mới tách từ `main` (`438940b`). Nhánh `main` giữ nguyên toàn bộ kết quả tối ưu C++/CUDA TensorRT (`90,28 ms`, `0,653 GB`, `1,973 J/chunk`, `129/130` 4 suite, `20/20` live). **ĐÃ HOÀN THÀNH TOÀN BỘ PHASE 0–6.** Phiên bản thắng **`vp-v3-wrist-s3000`** (dấu kép 2 camera bằng RGB-D + `30%` dữ liệu sửa sai lệch tâm + **DR** `v2`) nâng điểm **E2E** (*End-to-End*) lên **`34/46 (73,9%)`** sạch/tự do (**`S0_swap = 9/10 = 90%`**, **`21/28 = 75%` đổi vật**), **`30/45 (66,7%)` OOD** (**`noise_s10 = 9/9 = 100%`**, tổng **`64/91 = 70,3%`**), và chạy live trên **Jetson Orin NX 16 GB** (`vp-v3-b2-vis-sq`, Zero-Torch C++/CUDA `libsmolvla_trt.so`): **`32/46 (69,6%)`** (`+15,2 pp` so với Phase 5 `25/46`, **`S0_swap = 9/10`**, **`0/2.036` deadline miss `20 Hz, h=5`** ở **`118,87 ms`**).
 
 ## 1. Mục tiêu & Kiến trúc
 
@@ -207,3 +207,39 @@ flowchart LR
 | **Phase 3** | `~\$6,2–\$6,7` | `vp_vla_1200` (`1.200` tập) + `vp-v2-1200ep-s3000`: Oracle `S0_swap 7/10`, `S2_swap 6/12`, `100%` tới sát vật `< 5 cm` | **DONE** |
 | **Phase 4** | `\$3,16` | `vp_grounder.py` (`5/5` synonym, `90/91 = 98,9%` exact); `s3000` E2E **`31/46 (67,4%)`** (`C10 9/10`); `p4-dr-s3500` **`S0_swap 8/10` (`Gate 4 ✓`)**, **`0,0%` drop** dưới OOD sáng/nhiễu | **DONE** |
 | **Phase 5** | **`\$0`** | Jetson Orin NX C++/CUDA TRT 10.3 `b2-vis-sq`: **`93,05 ms`** (`d=5`, `MAE 0,000937`, `ΔRAM +356 MiB`) / **`118,46 ms`** (`d=10`, **`0/2.033` deadline miss**, **`25/46`** live); co-residency dư **`8,13 GiB / 15,66 GiB`** | **DONE** |
+| **Phase 6** | *(hết hạn mức Modal ở bước `4.108/6.000`, `\$0` Jetson)* | **Cách 1** (`vp-v3-wrist-s3000`: dấu kép RGB-D cổ tay + `30%` sửa sai + DR `v2`): E2E **`34/46 (73,9%)`** (**`S0_swap 9/10`**, **`21/28 = 75%` swap**), **OOD `30/45 (66,7%)`** (`noise_s10 9/9`); **live Jetson `32/46 (69,6%)`** (`+15,2 pp`, **`0/2.036` miss** @ `118,87 ms`). **Cách 2** (`--retry-max 2`): `31/46` (`v3`), `30/46` (`v2`) → loại khỏi triển khai | **DONE** |
+
+---
+
+## 6. Kết quả Phase 6 — Cách 1 (Dual-Camera RGB-D Wrist Prompt + Recovery + DR `v2`) & Đối chứng Cách 2 (Auto-Retry)
+
+- Runner: [vp_visual_prompt.py](../scripts/vp_visual_prompt.py), [vp_generate_data.py](../scripts/vp_generate_data.py), [modal_vp_datagen.py](../scripts/modal_vp_datagen.py), [modal_vp_smolvla.py](../scripts/modal_vp_smolvla.py), [vp_eval_closed_loop.py](../scripts/vp_eval_closed_loop.py), [vp_jetson_build.py](../scripts/vp_jetson_build.py).
+- **Dữ liệu `vp_vla_v3_1200` (Modal CPU 40 luồng, `\$0` GT pose lúc chiếu cổ tay):**
+  - **`1.200` tập** (`1.008` đổi vật, **`187.747` khung hình**, `h264`, **`75,6%` thành công thô**, cân bằng đúng `120` tập/task `0..9`, `100–130` tập/SKU, tách sạch `states 6..49`).
+  - Hiệu chuẩn phép chiếu `sim.render(..., depth=True)` → metric depth khớp `mujoco.Renderer` (`MAE = 0,00097 m`, `< 1 mm`), chiếu `(u0, v0)` kèm nhiễu `σ = 4 mm` + `ray_inset_m = 0,015` sang `camera2` (tự ẩn khi nâng tay lên). Lưới `sanity_grid_vp_vla_v3_1200.png` xác nhận cả **`10/10` SKU** có vòng hồng nằm chính giữa 2 ngàm kẹp lúc gắp và sạch ở `drop`.
+  - Bổ sung **`30%` quỹ đạo sửa sai lệch tâm** (`12–18 mm → lùi +3 cm căn lại tâm → gắp`) và **`close_steps = 18`**, **`descend_max_norm = 0,42`**.
+- **Huấn luyện `vp-v3-wrist-b32-s6000` (Modal A100-80GB, `ood_dr_mode = "v2"`):**
+  - `b64` và `b48` chạm trần VRAM `79,28 GiB` khi mở đóng băng bộ nhìn; chuyển về **`batch_size = 32`** (`peak_gpu = 68.107 MiB`, `normalizer_max_abs_diff = 0,0`).
+  - **DR `v2` sửa triệt để lỗi dịch cổ tay Phase 4:** `camera1 ±8 px`, `camera2` chỉ **`±2 px`**, đổi sáng/nhiễu hạt + khôi phục sắc nét vòng màu trên cả 2 camera `50%` số lần.
+  - Workspace Modal bị vô hiệu hóa ở bước **`4.108 / 6.000`** (`loss = 0,013`, `ConflictError: workspace ... is disabled`), nhưng checkpoint **`003000/pretrained_model`** (`0,51` epoch) đã lưu nguyên vẹn cả `7/7` file (`SHA-256: cd548fd84166...`).
+
+### A. So sánh trước / sau (End-to-End thật với `vp_grounder`, `d = 10`, `h = 5`)
+
+| Cấu hình | `S0` stock/swap | `S2` stock/swap | `S2_FF` stock/swap | `C10` | Tổng Clean (`46`) | `OOD` (`45`) *(clean/dark/bright/noise/shift)* | Tổng `91` | Chạm vật gốc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phase 4 `vp-v2-s3000` (chỉ `cam1`) | 1/2 / 6/10 | **3/3** / 6/12 | **3/3** / 3/6 | **9/10** | 31/46 (67,4%) | *(chưa chạy)* | — | 1/13 |
+| Phase 4 `vp-p4-dr-s3500` (DR `v1` `±8 px` cổ tay) | 1/2 / 8/10 | 2/3 / 2/12 | 2/3 / 1/6 | 7/10 | 23/46 (50,0%) | 17/45 (`4·4·4·4·1`) | 40/91 (44,0%) | **0/12** |
+| **Phase 6 `vp-v3-wrist-s3000` (`retry=0`)** | 0/2 / **9/10** | **3/3** / **8/12** | **3/3** / **4/6** | 7/10 | **34/46 (73,9%)** | **30/45 (`6·6·6·9·3`)** | **64/91 (70,3%)** | **0/18 (0%)** |
+| Phase 6 `vp-v3-wrist-s3000` + Cách 2 (`retry=2`) | 0/2 / **9/10** | **3/3** / 6/12 | **3/3** / 3/6 | 7/10 | 31/46 (67,4%) | *(bỏ qua)* | — | **0/10 (0%)** |
+| Phase 5 Live Jetson `vp-v2-b2-vis-sq` (`d=10`) | 0/2 / 5/10 | **3/3** / 4/12 | **3/3** / 2/6 | **8/10** | 25/46 (54,3%) | *(chưa chạy)* | — | 2/17 |
+| **Phase 6 Live Jetson `vp-v3-b2-vis-sq` (`d=10`)** | **1/2** / **9/10** | **3/3** / **6/12** | **3/3** / **3/6** | 7/10 | **32/46 (69,6%)** | *(chưa chạy)* | — | **0/10 (0%)** |
+
+- **Đối chứng Cách 2 (tự phát hiện nắm hụt / kẹt tầm thấp từ độ mở ngón kẹp, không dùng GT):**
+  - Lần 1 (ngưỡng nhạy `step≥0, hist=35`): ngắt nhầm pha gắp chậm (`16/46` trên `v2`), nhưng cứu được `t02_s00 milk_1`.
+  - Lần 2 (siết chặt `step≥115–135, hist=65`): `30/46` vs `31/46` trên `v2`, và **`31/46` vs `34/46`** trên `v3` (`fail_lifted_target_gt2cm` tăng `5 → 9` do retry mở kẹp mù cắt ngang lúc mô hình mới đang tự sửa để bỏ vào giỏ). **Kết luận trung thực:** khi không có cảm biến dòng điện động cơ hay xúc giác thật, dữ liệu sửa sai học thẳng trong policy (Cách 1) vượt trội so với luật retry thủ công (Cách 2) → chốt **`--retry-max 0`**.
+
+### B. Benchmark & Live Jetson Orin NX 16 GB (`vp-v3-b2-vis-sq`, `MAXN` mode `0`, `torch_imported = false`)
+- Bundle `720,63 MB` (`engine_mb = 622,40 MB`, `108/167` lớp **INT8** SmoothQuant trong `vision.plan`, hiệu chuẩn trên `vp-inputs-v3 --wrist-marker`, build `262,2 s`).
+- **`d=5`:** **`93,47 ms` mean / `93,76 ms` p95** | `cold_load = 1,094 s` | `VmRSS = 1.316,9 MiB` | **`ΔRAM = +362 MiB`** | **`2,085 J/chunk`** | **`drift_vs_ref chunk_mae_mean = 0,001111`**.
+- **`d=10`:** **`118,49 ms` mean / `118,74 ms` p95** | `cold_load = 1,118 s` | `VmRSS = 1.356,4 MiB` | **`ΔRAM = +377 MiB`** | **`2,632 J/chunk`**.
+- **Live End-to-End (`2.036` chunk liên tiếp qua tunnel):** **`server_inf = 118,87 / 118,99 / 120,51 ms`**, **`deadline_miss_20hz = 0 / 2.036 (0,0%)`**, **`32/46 (69,6%)`** (**`+15,2 pp`** so với Phase 5 `25/46`, **`S0_swap = 9/10 = 90,0%`**, **`100%` tới sát đúng vật `< 5 cm`**, **`0%` chạm vật gốc cũ**). *(Năng lượng live `7,15 J/chunk` gộp thời gian chờ mạng tunnel `rtt_mean = 456 ms`; năng lượng tính toán chủ động trên board là `2,632 J/chunk`.)*

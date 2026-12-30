@@ -59,7 +59,14 @@ def cmd_make_vp_inputs(args: argparse.Namespace) -> None:
         u, v = RING_ANCHORS[idx % len(RING_ANCHORS)]
         cam1 = np.frombuffer(obs.images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3)
         cam1_m = draw_visual_prompt(cam1, u, v)
-        vp_obs = Observation(obs.step, FIXED_VP_PROMPT, obs.state, (cam1_m.tobytes(), obs.images[1]), obs.noise)
+        if args.wrist_marker:
+            cam2 = np.frombuffer(obs.images[1], dtype=np.uint8).reshape(SIZE, SIZE, 3)
+            # Calibrate SmoothQuant W8A8 on dual-camera magenta/green rings across both batch=2 views.
+            u2, v2 = (96 + (idx * 17) % 64, 108 + (idx * 13) % 52)
+            cam2_out = draw_visual_prompt(cam2, u2, v2, ring_radius=12, ring_thickness=2, dot_radius=3).tobytes()
+        else:
+            cam2_out = obs.images[1]
+        vp_obs = Observation(obs.step, FIXED_VP_PROMPT, obs.state, (cam1_m.tobytes(), cam2_out), obs.noise)
         encoded = vp_obs.encode()
         out_rel = entry["path"]
         out_path = dst_dir / out_rel
@@ -395,6 +402,7 @@ def main():
     p = sub.add_parser("make-vp-inputs")
     p.add_argument("--inputs", type=Path, default=Path("artifacts/phase6/inputs"))
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--wrist-marker", action="store_true")
     p.set_defaults(func=cmd_make_vp_inputs)
 
     p = sub.add_parser("build-bundle")

@@ -28,6 +28,7 @@ image = (
         "huggingface_hub",
         "safetensors",
         "num2words",
+        "wandb",
     )
 )
 
@@ -170,7 +171,15 @@ def prepare_vp_assets(base_model: str = "plus") -> dict:
     return sample_check
 
 
-@app.function(image=image, volumes={"/vol": vol}, gpu="A100-80GB", cpu=8, memory=32768, timeout=7200)
+@app.function(
+    image=image,
+    volumes={"/vol": vol},
+    secrets=[modal.Secret.from_name("wandb-secret")],
+    gpu="A100-80GB",
+    cpu=8,
+    memory=32768,
+    timeout=10800,
+)
 def train_vp_full_ft(
     run_name: str,
     steps: int,
@@ -186,6 +195,9 @@ def train_vp_full_ft(
     init_checkpoint: str = "",
     seed: int = 42,
     ood_dr: bool = False,
+    ood_dr_mode: str = "none",
+    wandb_enable: bool = True,
+    wandb_project: str = "vla-jetson-vp",
 ) -> dict:
     import os
     import re
@@ -235,7 +247,11 @@ def train_vp_full_ft(
         "save_freq": save_freq,
         "save_checkpoint": True,
         "use_policy_training_preset": True,
-        "wandb": {"enable": False},
+        "wandb": {
+            "enable": bool(wandb_enable and os.environ.get("WANDB_API_KEY")),
+            "project": wandb_project,
+            "disable_artifact": True,
+        },
     }
     cfg_path = Path(f"/tmp/{run_name}.json")
     cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
@@ -297,7 +313,85 @@ def train_vp_full_ft(
         f"--policy.scheduler_decay_lr={decay_lr}",
     ]
 
-    if ood_dr:
+    eff_dr_mode = ood_dr_mode if ood_dr_mode != "none" else ("v1" if ood_dr else "none")
+    if eff_dr_mode == "v2":
+        launcher_path = Path(f"/tmp/{run_name}_launcher.py")
+        launcher_code = '''import random
+import torch
+import torch.nn.functional as F
+from lerobot.datasets.lerobot_dataset import LeRobotDataset
+from lerobot.scripts import lerobot_train
+
+CAM_KEYS = ("observation.images.camera1", "observation.images.camera2")
+_orig_getitem = LeRobotDataset.__getitem__
+
+def _shift_img(img: torch.Tensor, dy: int, dx: int) -> torch.Tensor:
+    if dy == 0 and dx == 0:
+        return img
+    h, w = img.shape[-2], img.shape[-1]
+    pad_top = max(0, dy)
+    pad_bot = max(0, -dy)
+    pad_left = max(0, dx)
+    pad_right = max(0, -dx)
+    padded = F.pad(img.unsqueeze(0), (pad_left, pad_right, pad_top, pad_bot), mode="replicate").squeeze(0)
+    return padded[:, pad_bot:pad_bot + h, pad_right:pad_right + w].contiguous()
+
+def _marker_mask(img: torch.Tensor) -> torch.Tensor:
+    m_mag = (img[0] > 0.85) & (img[1] < 0.25) & (img[2] > 0.85)
+    m_grn = (img[0] < 0.25) & (img[1] > 0.85) & (img[2] < 0.25)
+    return m_mag | m_grn
+
+def _wrapped_getitem(self, idx):
+    item = _orig_getitem(self, idx)
+    # 1) Camera1 (agentview) integer shift +/-8px matching shift_8px OOD.
+    if "observation.images.camera1" in item and random.random() < 0.35:
+        item["observation.images.camera1"] = _shift_img(
+            item["observation.images.camera1"], random.randint(-8, 8), random.randint(-8, 8)
+        )
+    # 2) Camera2 (wrist) ONLY tiny +/-2px jitter (never +/-8px, protects grasp centering!).
+    if "observation.images.camera2" in item and random.random() < 0.20:
+        item["observation.images.camera2"] = _shift_img(
+            item["observation.images.camera2"], random.randint(-2, 2), random.randint(-2, 2)
+        )
+    # 3) Save crisp marker pixels on BOTH cameras before photometric noise.
+    saved_orig = {}
+    saved_mask = {}
+    for k in CAM_KEYS:
+        if k in item:
+            saved_orig[k] = item[k].clone()
+            saved_mask[k] = _marker_mask(saved_orig[k])
+    # 4) Photometric gain + bias matching dark_0.65 / bright_1.35.
+    if random.random() < 0.65:
+        gain = random.uniform(0.60, 1.40)
+        bias = random.uniform(-0.05, 0.05)
+        for k in CAM_KEYS:
+            if k in item:
+                item[k] = (item[k] * gain + bias).clamp(0.0, 1.0)
+    # 5) Gaussian noise matching noise_s10 (~0.039 in [0, 1]).
+    if random.random() < 0.45:
+        sigma = random.uniform(0.0, 0.045)
+        for k in CAM_KEYS:
+            if k in item:
+                item[k] = (item[k] + torch.randn_like(item[k]) * sigma).clamp(0.0, 1.0)
+    # 6) 50% of the time restore crisp marker pixels on top of perturbed camera1 & camera2.
+    if random.random() < 0.50:
+        for k in CAM_KEYS:
+            if k in item:
+                m = saved_mask[k]
+                if m.any():
+                    c = item[k]
+                    c[:, m] = saved_orig[k][:, m]
+                    item[k] = c
+    return item
+
+LeRobotDataset.__getitem__ = _wrapped_getitem
+
+if __name__ == "__main__":
+    lerobot_train.main()
+'''
+        launcher_path.write_text(launcher_code, encoding="utf-8")
+        cmd = ["python", str(launcher_path), *train_args]
+    elif eff_dr_mode == "v1":
         launcher_path = Path(f"/tmp/{run_name}_launcher.py")
         launcher_code = '''import random
 import torch
@@ -512,6 +606,9 @@ if __name__ == "__main__":
         "train_expert_only": False,
         "color_jitter": bool(color_jitter),
         "ood_dr": bool(ood_dr),
+        "ood_dr_mode": eff_dr_mode,
+        "wandb_enable": bool(cfg["wandb"]["enable"]),
+        "wandb_project": wandb_project,
         "mixed_precision": "bf16",
         "elapsed_sec": round(elapsed_sec, 2),
         "sec_per_step": round(elapsed_sec / max(steps, 1), 3),
@@ -548,10 +645,13 @@ def main(
     base_model: str = "plus",
     color_jitter: bool = False,
     ood_dr: bool = False,
+    ood_dr_mode: str = "none",
     dataset_name: str = "vp_vla_p2",
     init_checkpoint: str = "",
     seed: int = 42,
     save_freq: int = 0,
+    wandb_enable: bool = True,
+    wandb_project: str = "vla-jetson-vp",
 ):
     if mode == "prepare":
         res = prepare_vp_assets.remote(base_model=base_model)
@@ -568,10 +668,13 @@ def main(
             freeze_vision_encoder=False,
             color_jitter=False,
             ood_dr=ood_dr,
+            ood_dr_mode=ood_dr_mode,
             base_model=base_model,
             dataset_name=dataset_name,
             init_checkpoint=init_checkpoint,
             seed=seed,
+            wandb_enable=wandb_enable,
+            wandb_project=wandb_project,
         )
         print("SMOKE_DONE:", json.dumps(res, indent=2))
     elif mode == "pilot":
@@ -588,10 +691,13 @@ def main(
             freeze_vision_encoder=False,
             color_jitter=color_jitter,
             ood_dr=ood_dr,
+            ood_dr_mode=ood_dr_mode,
             base_model=base_model,
             dataset_name=dataset_name,
             init_checkpoint=init_checkpoint,
             seed=seed,
+            wandb_enable=wandb_enable,
+            wandb_project=wandb_project,
         )
         print("PILOT_DONE:", json.dumps(res, indent=2))
     else:

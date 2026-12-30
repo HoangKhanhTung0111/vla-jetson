@@ -6,6 +6,7 @@ after env.reset(), preventing EGL FBO corruption.
 """
 
 import argparse
+from collections import deque
 from hashlib import sha256
 import http.client
 import json
@@ -17,8 +18,15 @@ import numpy as np
 import torch
 
 from scripts.eval_ood_robustness import perturb_rgb
-from scripts.vp_generate_data import largest_cc_centroid
-from scripts.vp_visual_prompt import FIXED_VP_PROMPT, draw_visual_prompt, upright_to_wire_uv
+from scripts.vp_generate_data import delta_action, largest_cc_centroid
+from scripts.vp_visual_prompt import (
+    FIXED_VP_PROMPT,
+    backproject_upright_pixel,
+    draw_visual_prompt,
+    draw_wrist_prompt_if_visible,
+    upright_to_wire_uv,
+    wire_to_upright_uv,
+)
 from vla_jetson.libero_rollout import adapt_observation, make_env
 from vla_jetson.libero_wire import HORIZON, PADDED_ACTION_DIM, SIZE
 
@@ -229,6 +237,36 @@ def _offline_wire_mask_hit(pack_dir: Path, scene_meta: dict, target_obj: str, uv
     return hit_exact, bool(hit_exact or min_dist <= 8.0)
 
 
+def _estimate_p_est_from_rgbd(sim, marker_uv_wire: tuple[float, float], ood_cond: str) -> np.ndarray:
+    """Estimate 3D target point at frame 0 from marker pixel + agentview RGB-D depth (zero GT pose)."""
+    _, d_raw = sim.render(SIZE, SIZE, camera_name="agentview", depth=True)
+    extent = float(sim.model.stat.extent)
+    near = float(sim.model.vis.map.znear) * extent
+    far = float(sim.model.vis.map.zfar) * extent
+    d_lin_up = (near / (1.0 - d_raw * (1.0 - near / far)))[::-1].copy()
+    # Apply the exact same edge-pad shift in wire frame under shift_8px OOD (zero GT leakage).
+    d_wire = d_lin_up[:, ::-1]
+    if ood_cond == "shift_8px":
+        d_wire = np.pad(d_wire, ((8, 0), (8, 0)), mode="edge")[:SIZE, :SIZE]
+    u_w, v_w = marker_uv_wire
+    u_up, v_up = wire_to_upright_uv(u_w, v_w, SIZE)
+    d_up = d_wire[:, ::-1]
+    cx = int(np.clip(round(u_up), 0, SIZE - 1))
+    cy = int(np.clip(round(v_up), 0, SIZE - 1))
+    depth_m = float(d_up[cy, cx])
+    cid = sim.model.camera_name2id("agentview")
+    return backproject_upright_pixel(
+        sim.data.cam_xpos[cid],
+        sim.data.cam_xmat[cid],
+        float(sim.model.cam_fovy[cid]),
+        u_up,
+        v_up,
+        depth_m,
+        size=SIZE,
+        ray_inset_m=0.015,
+    )
+
+
 def run_episode(
     env,
     contract,
@@ -242,6 +280,8 @@ def run_episode(
     seed: int,
     save_filmstrip: bool = False,
     grounder=None,
+    wrist_marker: bool = False,
+    retry_max: int = 0,
 ) -> tuple[dict, np.ndarray | None, list[np.ndarray]]:
     env.init_state_id = case["state"]
     raw, _ = env.reset(seed=seed)
@@ -308,6 +348,10 @@ def run_episode(
         else first_wire_p.copy()
     )
 
+    p_est = None
+    if wrist_marker and marker_uv is not None:
+        p_est = _estimate_p_est_from_rgbd(sim, marker_uv, ood_cond)
+
     cameras = []
     if horizon > 1:
         for name in env.camera_name:
@@ -341,33 +385,75 @@ def run_episode(
     canonical_success = False
     chunk = None
     step = 0
+    # Zero-GT proprioceptive state for Method 2 auto-retry & wrist-marker stop rule.
+    has_descended = False
+    low_z_seen = float("inf")
+    close_cmd_streak = 0
+    eef_hist: deque[np.ndarray] = deque(maxlen=65)
+    retries_used = 0
+    retry_triggers: list[str] = []
+    last_retry_step = -999
+    retry_active = False
+    retry_steps_left = 0
+    retry_target: np.ndarray | None = None
+    chunk_step = 0
+    retry_offsets = ((0.010, 0.0), (-0.010, 0.008))
     try:
         for step in range(contract["horizon"]):
-            if step % horizon == 0:
-                obs = first if step == 0 else adapt_observation(env._format_raw_obs(raw), case["prompt"], seed, step)
-                cam1_wire = np.frombuffer(obs.images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3)
-                cam2_wire = np.frombuffer(obs.images[1], dtype=np.uint8).reshape(SIZE, SIZE, 3)
-                cam1_p = first_wire_p if step == 0 else _apply_ood_wire(cam1_wire, ood_cond, seed, step, 0)
-                cam2_p = _apply_ood_wire(cam2_wire, ood_cond, seed, step, 1)
-                cam1_in = draw_visual_prompt(cam1_p, marker_uv[0], marker_uv[1]) if marker_uv is not None else cam1_p
-                if save_filmstrip and next_film_idx < len(film_targets) and step >= film_targets[next_film_idx]:
-                    snap = cam1_in.copy()
-                    cv2.putText(snap, f"t={step}", (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 0), 1, cv2.LINE_AA)
-                    film_frames.append(snap)
-                    next_film_idx += 1
-                chunk = backend.predict(obs, cam1_override=cam1_in, cam2_override=cam2_p, task_override=task_override)
-                if chunk.shape != (50, 7) or not np.isfinite(chunk).all():
-                    raise ValueError(f"Bad chunk: {chunk.shape}")
-                calls += 1
-            action = chunk[step % horizon]
-            need_frame = (step + 1) % horizon == 0
+            fmt_cur = first if step == 0 else None
+            if retry_active:
+                cur_obs = env._format_raw_obs(raw)
+                cur_eef = np.asarray(cur_obs["robot_state"]["eef"]["pos"], dtype=np.float64)
+                action = delta_action(cur_eef, retry_target, grip=-1.0, gain=0.95, max_norm=0.80)
+                retry_steps_left -= 1
+                need_frame = retry_steps_left == 0
+                if retry_steps_left == 0:
+                    retry_active = False
+                    chunk_step = 0
+            else:
+                if chunk_step % horizon == 0:
+                    obs_seed = seed + retries_used * 1000
+                    obs = first if (step == 0 and retries_used == 0) else adapt_observation(env._format_raw_obs(raw), case["prompt"], obs_seed, step)
+                    cam1_wire = np.frombuffer(obs.images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3)
+                    cam2_wire = np.frombuffer(obs.images[1], dtype=np.uint8).reshape(SIZE, SIZE, 3)
+                    cam1_p = first_wire_p if step == 0 else _apply_ood_wire(cam1_wire, ood_cond, seed, step, 0)
+                    cam2_p = _apply_ood_wire(cam2_wire, ood_cond, seed, step, 1)
+                    cam1_in = draw_visual_prompt(cam1_p, marker_uv[0], marker_uv[1]) if marker_uv is not None else cam1_p
+                    if wrist_marker and p_est is not None:
+                        raw_fmt = raw if step == 0 else env._format_raw_obs(raw)
+                        cur_eef_z = float(raw_fmt["robot_state"]["eef"]["pos"][2])
+                        cam2_p, _ = draw_wrist_prompt_if_visible(cam2_p, sim, p_est, cur_eef_z, has_descended, size=SIZE)
+                    if save_filmstrip and next_film_idx < len(film_targets) and step >= film_targets[next_film_idx]:
+                        snap = cam1_in.copy()
+                        cv2.putText(snap, f"t={step}", (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 0), 1, cv2.LINE_AA)
+                        film_frames.append(snap)
+                        next_film_idx += 1
+                    chunk = backend.predict(obs, cam1_override=cam1_in, cam2_override=cam2_p, task_override=task_override)
+                    if chunk.shape != (50, 7) or not np.isfinite(chunk).all():
+                        raise ValueError(f"Bad chunk: {chunk.shape}")
+                    calls += 1
+                action = chunk[chunk_step % horizon]
+                chunk_step += 1
+                need_frame = chunk_step % horizon == 0
             for sensor, original, cached in cameras:
                 sensor._sensor = original if need_frame else cached
             raw, _, done, _ = env._env.step(action)
 
-            # Update 3D diagnostics.
+            # Update 3D diagnostics + zero-GT proprioceptive tracking.
             fmt_diag = env._format_raw_obs(raw)
             eef_pos = np.asarray(fmt_diag["robot_state"]["eef"]["pos"], dtype=np.float64)
+            qpos = np.asarray(fmt_diag["robot_state"]["gripper"]["qpos"], dtype=np.float64)
+            finger_gap = float(abs(qpos[0] - qpos[1])) if len(qpos) >= 2 else float(abs(qpos[0]))
+            if eef_pos[2] < 0.145:
+                has_descended = True
+            if not retry_active:
+                if eef_pos[2] < low_z_seen:
+                    low_z_seen = float(eef_pos[2])
+                if float(action[6]) > 0.3:
+                    close_cmd_streak += 1
+                else:
+                    close_cmd_streak = 0
+                eef_hist.append(eef_pos.copy())
             tgt_pos = sim.data.body_xpos[obj_bids[target_obj]]
             d_tgt = float(np.linalg.norm(eef_pos[:2] - tgt_pos[:2]))
             if d_tgt < min_eef_to_target_xy:
@@ -404,6 +490,49 @@ def run_episode(
             )
             if success or done:
                 break
+
+            # Method 2: conservative zero-GT proprioceptive empty-grasp / true low-Z stall auto-retry.
+            # Never interrupt a normal slow grasp (close takes ~15-25 steps around t=70-125).
+            if (
+                retry_max > 0
+                and not retry_active
+                and retries_used < retry_max
+                and step >= 135
+                and step < contract["horizon"] - 70
+                and (step - last_retry_step) >= 60
+            ):
+                trig = None
+                if (
+                    low_z_seen < 0.145
+                    and close_cmd_streak >= 10
+                    and eef_pos[2] > low_z_seen + 0.055
+                    and finger_gap < 0.006
+                ):
+                    trig = "empty_grasp_lift"
+                elif eef_pos[2] < 0.165 and len(eef_hist) >= 65 and finger_gap < 0.015:
+                    arr = np.asarray(eef_hist, dtype=np.float64)
+                    xy_span = float(np.max(np.ptp(arr[:, :2], axis=0)))
+                    z_span = float(np.ptp(arr[:, 2]))
+                    if xy_span < 0.012 and z_span < 0.012:
+                        trig = "low_z_stall"
+                elif eef_pos[2] < 0.165 and len(eef_hist) >= 65 and close_cmd_streak == 0:
+                    # Frozen hovering just above target without even closing gripper.
+                    arr = np.asarray(eef_hist, dtype=np.float64)
+                    xy_span = float(np.max(np.ptp(arr[:, :2], axis=0)))
+                    z_span = float(np.ptp(arr[:, 2]))
+                    if xy_span < 0.012 and z_span < 0.012:
+                        trig = "hover_stall"
+                if trig is not None:
+                    dx, dy = retry_offsets[retries_used % len(retry_offsets)]
+                    retry_target = np.array([eef_pos[0] + dx, eef_pos[1] + dy, max(0.25, eef_pos[2] + 0.12)], dtype=np.float64)
+                    retry_active = True
+                    retry_steps_left = 16
+                    low_z_seen = float("inf")
+                    close_cmd_streak = 0
+                    eef_hist.clear()
+                    retries_used += 1
+                    retry_triggers.append(f"{trig}@{step}")
+                    last_retry_step = step
     finally:
         for sensor, original, _ in cameras:
             sensor._sensor = original
@@ -443,6 +572,9 @@ def run_episode(
         "max_target_lift": round(max_target_lift, 4),
         "max_other_lift_obj": max_other_lift_obj,
         "max_other_lift": round(max_other_lift, 4),
+        "wrist_marker": bool(wrist_marker),
+        "retries_used": retries_used,
+        "retry_triggers": retry_triggers,
     } | grounder_info
     return rec, preview_frame, film_frames
 
@@ -603,6 +735,8 @@ def main():
     parser.add_argument("--gallery-dir", type=Path, default=Path("artifacts/vp-vla/phase1/gallery_state5"))
     parser.add_argument("--horizon", type=int, default=10)
     parser.add_argument("--denoising-steps", type=int, default=10)
+    parser.add_argument("--wrist-marker", action="store_true")
+    parser.add_argument("--retry-max", type=int, default=0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--seed-base", type=int, default=42)
     parser.add_argument("--save-filmstrip", action="store_true")
@@ -689,6 +823,8 @@ def main():
                         seed=ep_seed,
                         save_filmstrip=args.save_filmstrip,
                         grounder=grounder,
+                        wrist_marker=args.wrist_marker,
+                        retry_max=args.retry_max,
                     )
                     rows.append(rec)
                     done_keys.add((rec["suite"], rec["scene_id"], rec["target"], rec["condition"], rec.get("ood", "clean")))
@@ -707,9 +843,10 @@ def main():
                     g_tag = ""
                     if "grounder_hit_exact" in rec:
                         g_tag = f" g_hit={rec['grounder_hit_exact']}({rec['routed_sku']})"
+                    r_tag = f" ret={rec['retries_used']}" if args.retry_max > 0 else ""
                     print(
                         f"[{rec['suite']}] {rec['scene_id']} ood={rec['ood']} tgt={rec['target']} cond={rec['condition']} "
-                        f"ok={rec['success']}{g_tag} inside={rec['inside']} steps={rec['steps']} mae={rec['frame0_mae']} "
+                        f"ok={rec['success']}{g_tag}{r_tag} inside={rec['inside']} steps={rec['steps']} mae={rec['frame0_mae']} "
                         f"tgt_xy={rec['min_eef_to_target_xy']:.3f} low={rec['closest_obj_at_lowest_z']} "
                         f"lift={rec['max_target_lift']:.3f} ({rec['seconds']}s)",
                         flush=True,

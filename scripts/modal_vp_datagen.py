@@ -46,6 +46,18 @@ datagen_image = (
             "PYTHONPATH": "/root/repo",
         }
     )
+    .run_commands(
+        "python -c \""
+        "import os, shutil; from pathlib import Path; "
+        "from lerobot.envs.libero import _get_suite; "
+        "from libero.libero import get_libero_path; "
+        "_get_suite('libero_object'); "
+        "src = Path('/root/.cache/libero/assets'); "
+        "dst = Path(get_libero_path('assets')); "
+        "print('LIBERO_ASSETS_CHECK', src.exists(), dst, flush=True); "
+        "(src.exists() and dst.resolve() != src.resolve()) and (shutil.rmtree(dst, ignore_errors=True), dst.parent.mkdir(parents=True, exist_ok=True), os.symlink(src, dst))"
+        "\""
+    )
     .add_local_dir("scripts", remote_path="/root/repo/scripts")
     .add_local_dir("vla_jetson", remote_path="/root/repo/vla_jetson")
 )
@@ -101,6 +113,9 @@ def generate_task_shard(
     hover_xy_jitter: float = 0.006,
     shard_idx: int = 0,
     n_shards: int = 4,
+    wrist_marker: bool = False,
+    recovery_prob: float = 0.0,
+    max_steps: int = 230,
 ) -> dict:
     from collections import Counter
     import pickle
@@ -168,11 +183,13 @@ def generate_task_shard(
                     jitter_px=jitter_px,
                     xy_offset=xy_off,
                     z_offset=z_off,
-                    max_steps=230,
+                    max_steps=max_steps,
                     record_frames=True,
                     descend_max_norm=descend_max_norm,
                     close_steps=close_steps,
                     hover_xy_jitter=hover_xy_jitter,
+                    wrist_marker=wrist_marker,
+                    recovery_prob=recovery_prob,
                 )
                 if res["success"]:
                     ep_ok = res
@@ -202,6 +219,8 @@ def generate_task_shard(
                 "descend_max_norm": descend_max_norm,
                 "close_steps": close_steps,
                 "hover_xy_jitter": hover_xy_jitter,
+                "wrist_marker": bool(wrist_marker),
+                "used_recovery": bool(ep_ok.get("used_recovery", False)),
             }
             np.savez(
                 str(shard_dir / f"ep_{saved:04d}.npz"),
@@ -249,6 +268,9 @@ def generate_task_shard(
             "descend_max_norm": descend_max_norm,
             "close_steps": close_steps,
             "hover_xy_jitter": hover_xy_jitter,
+            "wrist_marker": bool(wrist_marker),
+            "recovery_prob": recovery_prob,
+            "max_steps": max_steps,
         },
     }
     (shard_dir / "shard_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -257,7 +279,7 @@ def generate_task_shard(
     return summary
 
 
-@app.function(image=datagen_image, volumes={"/vol": vol}, cpu=8, memory=16384, timeout=7200)
+@app.function(image=datagen_image, volumes={"/vol": vol}, cpu=16, memory=32768, timeout=10800)
 def pack_vp_dataset(shards_subdir: str = "vp_shards_1200", dataset_name: str = "vp_vla_1200") -> dict:
     from collections import Counter
     import pickle
@@ -335,7 +357,7 @@ def pack_vp_dataset(shards_subdir: str = "vp_shards_1200", dataset_name: str = "
         vcodec="h264",
         streaming_encoding=True,
         batch_encoding_size=1,
-        encoder_threads=8,
+        encoder_threads=12,
     )
     total_frames = 0
     for i, ep_path in enumerate(ep_files):
@@ -436,20 +458,60 @@ def pack_vp_dataset(shards_subdir: str = "vp_shards_1200", dataset_name: str = "
 
 
 @app.local_entrypoint()
-def main(mode: str = "smoke", per_task: int = 120, n_shards: int = 4, dataset_name: str = "vp_vla_1200"):
+def main(
+    mode: str = "smoke",
+    per_task: int = 120,
+    n_shards: int = 4,
+    dataset_name: str = "vp_vla_1200",
+    shards_subdir: str = "vp_shards_1200",
+    wrist_marker: bool = False,
+    recovery_prob: float = 0.0,
+    close_steps: int = 15,
+    descend_max_norm: float = 0.45,
+    max_steps: int = 230,
+):
     if mode == "smoke":
-        res = generate_task_shard.remote(task_id=0, per_shard=2, out_subdir="vp_shards_smoke", shard_idx=0, n_shards=1)
+        res = generate_task_shard.remote(
+            task_id=0,
+            per_shard=2,
+            out_subdir="vp_shards_smoke",
+            jitter_px=2.0,
+            descend_max_norm=descend_max_norm,
+            close_steps=close_steps,
+            hover_xy_jitter=0.006,
+            shard_idx=0,
+            n_shards=1,
+            wrist_marker=wrist_marker,
+            recovery_prob=recovery_prob,
+            max_steps=max_steps,
+        )
         print("SMOKE_DONE:", json.dumps(res, indent=2))
     elif mode == "full":
         assert per_task % n_shards == 0, f"per_task ({per_task}) must be divisible by n_shards ({n_shards})"
         per_shard = per_task // n_shards
-        shards_dir = "vp_shards_1200"
         jobs = [
-            (tid, per_shard, shards_dir, 2.0, 0.45, 15, 0.006, sidx, n_shards)
+            (
+                tid,
+                per_shard,
+                shards_subdir,
+                2.0,
+                descend_max_norm,
+                close_steps,
+                0.006,
+                sidx,
+                n_shards,
+                wrist_marker,
+                recovery_prob,
+                max_steps,
+            )
             for tid in range(10)
             for sidx in range(n_shards)
         ]
-        print(f"LAUNCHING {len(jobs)} parallel Modal CPU shards ({per_shard} eps/shard = {len(jobs) * per_shard} total)...", flush=True)
+        print(
+            f"LAUNCHING {len(jobs)} parallel Modal CPU shards ({per_shard} eps/shard = {len(jobs) * per_shard} total, "
+            f"wrist_marker={wrist_marker}, recovery_prob={recovery_prob}, close_steps={close_steps})...",
+            flush=True,
+        )
         results = list(generate_task_shard.starmap(jobs))
         tot_saved = sum(r["saved"] for r in results)
         tot_att = sum(r["attempts"] for r in results)
@@ -458,10 +520,10 @@ def main(mode: str = "smoke", per_task: int = 120, n_shards: int = 4, dataset_na
             f"raw_sr={100.0 * tot_saved / max(tot_att, 1):.1f}%",
             flush=True,
         )
-        packed = pack_vp_dataset.remote(shards_dir, dataset_name)
+        packed = pack_vp_dataset.remote(shards_subdir, dataset_name)
         print("DATAGEN_COMPLETE:", json.dumps(packed, indent=2))
     elif mode == "pack-only":
-        packed = pack_vp_dataset.remote("vp_shards_1200", dataset_name)
+        packed = pack_vp_dataset.remote(shards_subdir, dataset_name)
         print("DATAGEN_COMPLETE:", json.dumps(packed, indent=2))
     else:
         raise ValueError(f"Unknown mode={mode!r}; expected 'smoke', 'full', or 'pack-only'")

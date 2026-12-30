@@ -17,7 +17,14 @@ import cv2
 import numpy as np
 
 from scripts.vp_benchmark_contract import render_agentview_and_masks
-from scripts.vp_visual_prompt import FIXED_VP_PROMPT, draw_visual_prompt, upright_to_wire_uv
+from scripts.vp_visual_prompt import (
+    FIXED_VP_PROMPT,
+    backproject_upright_pixel,
+    draw_visual_prompt,
+    draw_wrist_prompt_if_visible,
+    upright_to_wire_uv,
+    wire_to_upright_uv,
+)
 from vla_jetson.libero_rollout import adapt_observation, make_env
 from vla_jetson.libero_wire import SIZE
 
@@ -135,6 +142,8 @@ def run_scripted_episode(
     descend_max_norm: float = 0.60,
     close_steps: int = 12,
     hover_xy_jitter: float = 0.002,
+    wrist_marker: bool = False,
+    recovery_prob: float = 0.0,
 ) -> dict:
     """Execute one scripted pick-and-place episode for target_obj with locked frame-0 Visual Prompt."""
     import mujoco
@@ -165,6 +174,29 @@ def run_scripted_episode(
         else:
             ju, jv = 0.0, 0.0
         u0, v0 = u0_clean + ju, v0_clean + jv
+
+        # Calibrated frame-0 RGB-D back-projection using ONLY jittered (u0, v0) + noisy agentview depth (zero GT pose).
+        p_est = None
+        if wrist_marker:
+            renderer.enable_depth_rendering()
+            renderer.update_scene(sim.data._data, camera="agentview", scene_option=scene_opt)
+            depth1 = renderer.render().copy()
+            renderer.disable_depth_rendering()
+            u0_up, v0_up = wire_to_upright_uv(u0, v0, SIZE)
+            cx0 = int(np.clip(round(u0_up), 0, SIZE - 1))
+            cy0 = int(np.clip(round(v0_up), 0, SIZE - 1))
+            d_noisy = float(depth1[cy0, cx0]) + float(rng.normal(0.0, 0.004))
+            cid1 = sim.model.camera_name2id("agentview")
+            p_est = backproject_upright_pixel(
+                sim.data.cam_xpos[cid1],
+                sim.data.cam_xmat[cid1],
+                float(sim.model.cam_fovy[cid1]),
+                u0_up,
+                v0_up,
+                d_noisy,
+                size=SIZE,
+                ray_inset_m=0.015,
+            )
 
         # Sanity assert: renderer matches robosuite frame-0 camera!
         obs0 = adapt_observation(raw, FIXED_VP_PROMPT, seed, 0)
@@ -207,8 +239,20 @@ def run_scripted_episode(
         basket_hover = np.array([init_bsk_pos[0] + rng.uniform(-0.015, 0.015), init_bsk_pos[1] + rng.uniform(-0.015, 0.015), safe_z + 0.03], dtype=np.float64)
         basket_drop = np.array([basket_hover[0], basket_hover[1], drop_z], dtype=np.float64)
 
+        use_recovery = recovery_prob > 0.0 and float(rng.random()) < recovery_prob
+        if use_recovery:
+            ang = float(rng.uniform(0.0, 2.0 * np.pi))
+            rad = float(rng.uniform(0.012, 0.018))
+            miss_xy = grasp_pos[:2] + np.array([rad * np.cos(ang), rad * np.sin(ang)], dtype=np.float64)
+            miss_pos = np.array([miss_xy[0], miss_xy[1], grasp_z + 0.020], dtype=np.float64)
+            recenter_pos = np.array([grasp_pos[0], grasp_pos[1], grasp_z + 0.050], dtype=np.float64)
+        else:
+            miss_pos = None
+            recenter_pos = None
+
         phase = "hover"
         phase_steps = 0
+        has_descended = False
         post_success_steps = 0
         success = False
         frames = []
@@ -221,11 +265,33 @@ def run_scripted_episode(
                 fmt_raw = raw if step == 0 else env._format_raw_obs(raw)
                 eef_pos = np.asarray(fmt_raw["robot_state"]["eef"]["pos"], dtype=np.float64)
                 obj_pos = sim.data.body_xpos[obj_bid].copy()
+                if eef_pos[2] < 0.145:
+                    has_descended = True
 
                 if phase == "hover":
                     act = delta_action(eef_pos, hover_pos, grip=-1.0, gain=0.95, max_norm=0.80)
                     if np.linalg.norm(eef_pos - hover_pos) < 0.022 or phase_steps >= 45:
                         grasp_pos[:2] = obj_pos[:2] + np.asarray(xy_offset, dtype=np.float64)
+                        if use_recovery:
+                            miss_pos[:2] = grasp_pos[:2] + (miss_pos[:2] - hover_xy)
+                            recenter_pos[:2] = grasp_pos[:2]
+                            phase = "recovery_miss"
+                        else:
+                            phase = "descend"
+                        phase_steps = 0
+                elif phase == "recovery_miss":
+                    act = delta_action(eef_pos, miss_pos, grip=-1.0, gain=0.85, max_norm=descend_max_norm)
+                    if np.linalg.norm(eef_pos - miss_pos) < 0.014 or phase_steps >= 26:
+                        phase = "recovery_hold"
+                        phase_steps = 0
+                elif phase == "recovery_hold":
+                    act = delta_action(eef_pos, miss_pos, grip=-1.0, gain=0.40, max_norm=0.15)
+                    if phase_steps >= 3:
+                        phase = "recovery_recenter"
+                        phase_steps = 0
+                elif phase == "recovery_recenter":
+                    act = delta_action(eef_pos, recenter_pos, grip=-1.0, gain=0.90, max_norm=0.55)
+                    if np.linalg.norm(eef_pos - recenter_pos) < 0.014 or phase_steps >= 20:
                         phase = "descend"
                         phase_steps = 0
                 elif phase == "descend":
@@ -273,12 +339,17 @@ def run_scripted_episode(
                     else:
                         cam1, cam2, _ = render_wire_pair_and_seg(renderer, sim, scene_opt, with_seg=False)
                     cam1_marked = draw_visual_prompt(cam1, u0, v0, box_xyxy=None)
+                    cam2_in = (
+                        draw_wrist_prompt_if_visible(cam2, sim, p_est, float(eef_pos[2]), has_descended, size=SIZE)[0]
+                        if (wrist_marker and p_est is not None)
+                        else cam2
+                    )
                     if step == 0:
-                        snap_images["start"] = (cam1_marked.copy(), cam2.copy())
+                        snap_images["start"] = (cam1_marked.copy(), cam2_in.copy())
                     elif phase == "close" and phase_steps == 0:
-                        snap_images["grasp"] = (cam1_marked.copy(), cam2.copy())
+                        snap_images["grasp"] = (cam1_marked.copy(), cam2_in.copy())
                     elif phase == "drop" and phase_steps == 9:
-                        snap_images["drop"] = (cam1_marked.copy(), cam2.copy())
+                        snap_images["drop"] = (cam1_marked.copy(), cam2_in.copy())
                     if record_frames:
                         # Compute exact LeRobot 8-dim state vector using LiberoProcessorStep (avoids 2*pi sign flip!).
                         rs_in = {"robot_state": {
@@ -289,7 +360,7 @@ def run_scripted_episode(
                         if step == 0:
                             st_diff = float(np.max(np.abs(st_vec - np.asarray(obs0.state, dtype=np.float32))))
                             assert st_diff < 1e-5, f"State vector mismatch vs adapt_observation: {st_diff}"
-                        frames.append((cam1_marked, cam2))
+                        frames.append((cam1_marked, cam2_in))
                         states.append(st_vec)
                         actions.append(act.copy())
 
@@ -321,6 +392,8 @@ def run_scripted_episode(
         "v0_wire": round(v0, 2),
         "u0_clean": round(u0_clean, 2),
         "v0_clean": round(v0_clean, 2),
+        "wrist_marker": bool(wrist_marker),
+        "used_recovery": bool(use_recovery),
         "frames": frames,
         "states": states,
         "actions": actions,
