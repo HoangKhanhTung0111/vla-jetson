@@ -18,6 +18,7 @@ import numpy as np
 import torch
 
 from scripts.vp_eval_closed_loop import (
+    RemotePolicyBackend,
     VisualPromptSmolVLABackend,
     _apply_ood_wire,
     _cached_sensor,
@@ -232,7 +233,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="metric"><div class="k">Số bước / Vật trong giỏ</div><div class="v" id="mEnd">—</div></div>
       </div>
 
-      <div class="note">
+      <div class="note" id="modeNote">
         <strong>Lưu ý trung thực:</strong> Demo chạy trực tiếp trên RTX 4050 (chế độ <code>denoising_steps=10, horizon=5</code>).
         System 2 hiểu câu lệnh tiếng Anh tự do và từ đồng nghĩa cho <strong>10 vật thể trong LIBERO-Object</strong>
         (<em>alphabet soup, bbq sauce, butter, chocolate pudding, cream cheese, ketchup, milk, orange juice, salad dressing, tomato sauce</em>);
@@ -322,7 +323,17 @@ async function loadScenes() {
   const res = await fetch('/api/scenes');
   const data = await res.json();
   scenes = data.scenes;
-  document.getElementById('modelPill').textContent = `${data.device} • ${data.denoising_steps} bước khử nhiễu`;
+  const pill = document.getElementById('modelPill');
+  pill.textContent = `${data.device} • ${data.denoising_steps} bước khử nhiễu`;
+  if (data.backend_mode === 'jetson_remote') {
+    pill.style.background = 'rgba(43,213,118,0.16)';
+    pill.style.borderColor = 'rgba(43,213,118,0.5)';
+    pill.style.color = '#2bd576';
+    const note = document.getElementById('modeNote');
+    if (note) {
+      note.innerHTML = '<strong>LIVE Hardware-in-the-Loop (Jetson Orin NX 16 GB):</strong> Suy luận System 1 (<code>vp-v3-b2-vis-sq</code>, C++/CUDA TensorRT INT8/FP16, <code>torch=False</code>) đang chạy <strong>trực tiếp trên Jetson thật</strong> qua SSH/HTTP; laptop chạy mô phỏng LIBERO/MuJoCo + System 2 (<code>vp_grounder</code>). Con số trong ngoặc <code>RTT</code> là tổng thời gian khứ hồi cả mạng Tailscale.';
+    }
+  }
   sceneSel.innerHTML = scenes.map(s => `<option value="${s.scene_id}">${s.label}</option>`).join('');
   sceneSel.value = scenes.some(s => s.scene_id === 't00_s02') ? 't00_s02' : scenes[0].scene_id;
   updateScenePreview();
@@ -357,7 +368,9 @@ runBtn.addEventListener('click', async () => {
 
     document.getElementById('mSku').textContent = data.routed_sku || 'NONE';
     document.getElementById('mScore').textContent = `${data.route_score ?? '—'} / ${data.match_score ?? '—'}`;
-    document.getElementById('mLat').textContent = `${data.grounder_ms} ms / ${data.policy_mean_ms} ms`;
+    document.getElementById('mLat').textContent = data.network_rtt_ms != null
+      ? `${data.grounder_ms} ms / ${data.policy_mean_ms} ms (RTT ${data.network_rtt_ms} ms)`
+      : `${data.grounder_ms} ms / ${data.policy_mean_ms} ms`;
     const insideTxt = (data.inside && data.inside.length) ? data.inside.map(x => x.replace(/_1$/, '')).join(', ') : 'trống';
     document.getElementById('mEnd').textContent = `${data.steps} • [${insideTxt}]`;
 
@@ -422,11 +435,23 @@ class DemoRuntime:
 
         print("Loading System 2 VisualPromptGrounder...", flush=True)
         self.grounder = VisualPromptGrounder(args.gallery_dir, clip_on_cpu=True)
-        print(f"Loading System 1 SmolVLA ({args.model_dir})...", flush=True)
-        self.backend = VisualPromptSmolVLABackend(
-            args.model_dir, args.backbone_dir, horizon=args.horizon, denoising_steps=args.denoising_steps
-        )
-        self.device_name = self.backend.info["device"]
+        if args.remote_port > 0:
+            self.is_remote = True
+            print(f"Connecting System 1 to LIVE Jetson ({args.remote_ssh or args.remote_host}:{args.remote_port})...", flush=True)
+            self.backend = RemotePolicyBackend(
+                args.remote_host, args.remote_port, horizon=args.horizon, ssh_target=args.remote_ssh
+            )
+            self.denoising_steps = int(self.backend.info.get("denoising_steps", args.denoising_steps))
+            rt = self.backend.info.get("runtime", "trt-cpp")
+            ti = self.backend.info.get("torch_imported", False)
+            self.device_name = f"LIVE Jetson Orin NX ({rt}, torch={ti})"
+        else:
+            self.is_remote = False
+            print(f"Loading System 1 SmolVLA ({args.model_dir})...", flush=True)
+            self.backend = VisualPromptSmolVLABackend(
+                args.model_dir, args.backbone_dir, horizon=args.horizon, denoising_steps=args.denoising_steps
+            )
+            self.device_name = self.backend.info["device"]
         self.step_cap = 400
 
     def run_demo(self, scene_id: str, prompt: str, ood_cond: str = "clean", max_steps: int = 400) -> dict:
@@ -477,6 +502,7 @@ class DemoRuntime:
                 has_descended = False
                 success_settle = 0
                 policy_lats: list[float] = []
+                prev_sinf = len(self.backend.server_inf_ms) if self.is_remote else 0
                 step = 0
 
                 def _append_frame(raw_f, step_idx: int, eef_z: float, descended: bool) -> None:
@@ -537,6 +563,13 @@ class DemoRuntime:
                     if obj != "basket_1" and native._eval_predicate([relation, obj, destination])
                 ]
                 success = bool(target_obj and (target_obj in inside))
+                if self.is_remote:
+                    ep_sinf = self.backend.server_inf_ms[prev_sinf:]
+                    policy_mean_ms = round(float(np.mean(ep_sinf)), 1) if ep_sinf else 0.0
+                    network_rtt_ms = round(float(np.mean(policy_lats)), 1) if policy_lats else 0.0
+                else:
+                    policy_mean_ms = round(float(np.mean(policy_lats)), 1) if policy_lats else 0.0
+                    network_rtt_ms = None
                 return {
                     "scene_id": scene_id,
                     "prompt": prompt,
@@ -546,7 +579,9 @@ class DemoRuntime:
                     "route_score": round(float(g["route_score"]), 3) if g.get("route_score") is not None else None,
                     "match_score": round(float(g["match_score"]), 3) if g.get("match_score") is not None else None,
                     "grounder_ms": round(float(g["total_ms"]), 1),
-                    "policy_mean_ms": round(float(np.mean(policy_lats)), 1) if policy_lats else 0.0,
+                    "policy_mean_ms": policy_mean_ms,
+                    "network_rtt_ms": network_rtt_ms,
+                    "backend_mode": "jetson_remote" if self.is_remote else "local_pytorch",
                     "steps": step + 1,
                     "inside": inside,
                     "success": success,
@@ -581,6 +616,7 @@ def make_handler(runtime: DemoRuntime):
             elif self.path == "/api/scenes":
                 self._send_json(200, {
                     "device": runtime.device_name,
+                    "backend_mode": "jetson_remote" if runtime.is_remote else "local_pytorch",
                     "denoising_steps": runtime.denoising_steps,
                     "horizon": runtime.horizon,
                     "scenes": runtime.scene_catalog,
@@ -618,6 +654,9 @@ def main():
     parser.add_argument("--pack-dir", type=Path, default=Path("artifacts/vp-vla/phase1/pack"))
     parser.add_argument("--horizon", type=int, default=5)
     parser.add_argument("--denoising-steps", type=int, default=10)
+    parser.add_argument("--remote-host", default="127.0.0.1")
+    parser.add_argument("--remote-port", type=int, default=0)
+    parser.add_argument("--remote-ssh", default=None)
     args = parser.parse_args()
 
     torch.set_num_threads(2)
