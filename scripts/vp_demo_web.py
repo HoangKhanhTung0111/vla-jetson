@@ -191,6 +191,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <option value="shift_8px">shift_8px (lệch khung hình 8 px)</option>
       </select>
 
+      <label for="stepsSel">4. Số bước tối đa (20 Hz)</label>
+      <select id="stepsSel">
+        <option value="280">280 bước — 14 giây (chuẩn LIBERO)</option>
+        <option value="400" selected>400 bước — 20 giây (khuyên dùng)</option>
+        <option value="500">500 bước — 25 giây</option>
+      </select>
+
       <button class="btn-run" id="runBtn" type="button">▶ Chạy cánh tay Panda</button>
       <div class="status-line" id="statusLine"></div>
     </div>
@@ -247,6 +254,7 @@ const scenePreview = document.getElementById('scenePreview');
 const sceneObjs = document.getElementById('sceneObjs');
 const promptInput = document.getElementById('promptInput');
 const oodSel = document.getElementById('oodSel');
+const stepsSel = document.getElementById('stepsSel');
 const runBtn = document.getElementById('runBtn');
 const statusLine = document.getElementById('statusLine');
 const resultBadge = document.getElementById('resultBadge');
@@ -332,7 +340,12 @@ runBtn.addEventListener('click', async () => {
     const res = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scene_id: sceneSel.value, prompt, ood: oodSel.value }),
+      body: JSON.stringify({
+        scene_id: sceneSel.value,
+        prompt,
+        ood: oodSel.value,
+        max_steps: parseInt(stepsSel.value, 10) || 400,
+      }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Server error');
@@ -414,13 +427,14 @@ class DemoRuntime:
             args.model_dir, args.backbone_dir, horizon=args.horizon, denoising_steps=args.denoising_steps
         )
         self.device_name = self.backend.info["device"]
-        self.step_cap = 280
+        self.step_cap = 400
 
-    def run_demo(self, scene_id: str, prompt: str, ood_cond: str = "clean") -> dict:
+    def run_demo(self, scene_id: str, prompt: str, ood_cond: str = "clean", max_steps: int = 400) -> dict:
         if scene_id not in self.scenes_meta:
             raise ValueError(f"Unknown scene_id: {scene_id}")
         if ood_cond not in ("clean", "dark_0.65", "bright_1.35", "noise_s10", "shift_8px"):
             raise ValueError(f"Unsupported OOD condition: {ood_cond}")
+        eff_steps = max(100, min(600, int(max_steps)))
         sm = self.scenes_meta[scene_id]
         task_id = int(sm["task_id"])
         state = int(sm["state"])
@@ -432,6 +446,10 @@ class DemoRuntime:
             try:
                 raw, _ = env.reset(seed=seed)
                 native = env._env.env
+                if hasattr(native, "horizon"):
+                    native.horizon = max(int(native.horizon), eff_steps + 20)
+                if hasattr(env._env, "horizon"):
+                    env._env.horizon = max(int(env._env.horizon), eff_steps + 20)
                 sim = native.sim
                 relation, goal, destination = native.parsed_problem["goal_state"][0]
 
@@ -442,7 +460,8 @@ class DemoRuntime:
                 upright_p = np.ascontiguousarray(first_wire_p[:, ::-1])
                 g = self.grounder.ground(upright_p, prompt)
                 routed_sku = g["routed_sku"]
-                target_obj = f"{routed_sku}_1" if routed_sku and f"{routed_sku}_1" in native.objects_dict else None
+                routed_key = f"{routed_sku.replace(' ', '_')}_1" if routed_sku else None
+                target_obj = routed_key if (routed_key and routed_key in native.objects_dict) else None
                 marker_uv = (float(g["center_uv_wire"][0]), float(g["center_uv_wire"][1])) if g["center_uv_wire"] else None
                 p_est = _estimate_p_est_from_rgbd(sim, marker_uv, ood_cond) if marker_uv is not None else None
 
@@ -456,10 +475,24 @@ class DemoRuntime:
                 frames_b64: list[str] = []
                 chunk = None
                 has_descended = False
+                success_settle = 0
                 policy_lats: list[float] = []
                 step = 0
+
+                def _append_frame(raw_f, step_idx: int, eef_z: float, descended: bool) -> None:
+                    obs_vis = adapt_observation(raw_f, prompt, seed, step_idx)
+                    c1_raw = np.frombuffer(obs_vis.images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3)
+                    c1_vis = _apply_ood_wire(c1_raw, ood_cond, seed, step_idx, 0)
+                    if marker_uv is not None:
+                        c1_vis = draw_visual_prompt(c1_vis, marker_uv[0], marker_uv[1])
+                    c2_raw = np.frombuffer(obs_vis.images[1], dtype=np.uint8).reshape(SIZE, SIZE, 3)
+                    c2_vis = _apply_ood_wire(c2_raw, ood_cond, seed, step_idx, 1)
+                    if p_est is not None:
+                        c2_vis, _ = draw_wrist_prompt_if_visible(c2_vis, sim, p_est, eef_z, descended, size=SIZE)
+                    frames_b64.append(_jpg_b64(np.concatenate([c1_vis, c2_vis], axis=1), quality=78))
+
                 try:
-                    for step in range(self.step_cap):
+                    for step in range(eff_steps):
                         raw_fmt = raw if step == 0 else env._format_raw_obs(raw)
                         cur_eef_z = float(raw_fmt["robot_state"]["eef"]["pos"][2])
                         if cur_eef_z < 0.145:
@@ -478,30 +511,23 @@ class DemoRuntime:
                             chunk = self.backend.predict(obs, cam1_override=c1_in, cam2_override=c2_p, task_override=FIXED_VP_PROMPT)
                             policy_lats.append((perf_counter() - t0) * 1000.0)
 
-                        if step % 2 == 0 or step == self.step_cap - 1:
-                            c1_vis = draw_visual_prompt(
-                                _apply_ood_wire(np.frombuffer(adapt_observation(raw_fmt, prompt, seed, step).images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3), ood_cond, seed, step, 0),
-                                marker_uv[0],
-                                marker_uv[1],
-                            ) if marker_uv is not None else _apply_ood_wire(
-                                np.frombuffer(adapt_observation(raw_fmt, prompt, seed, step).images[0], dtype=np.uint8).reshape(SIZE, SIZE, 3), ood_cond, seed, step, 0
-                            )
-                            c2_vis = _apply_ood_wire(
-                                np.frombuffer(adapt_observation(raw_fmt, prompt, seed, step).images[1], dtype=np.uint8).reshape(SIZE, SIZE, 3), ood_cond, seed, step, 1
-                            )
-                            if p_est is not None:
-                                c2_vis, _ = draw_wrist_prompt_if_visible(c2_vis, sim, p_est, cur_eef_z, has_descended, size=SIZE)
-                            frames_b64.append(_jpg_b64(np.concatenate([c1_vis, c2_vis], axis=1), quality=78))
+                        if step % 2 == 0 or step == eff_steps - 1:
+                            _append_frame(raw_fmt, step, cur_eef_z, has_descended)
 
                         action = chunk[step % self.horizon]
                         # Keep live frames every step for smooth playback, cache none when rendering video.
                         for sensor, orig, _ in cameras:
                             sensor._sensor = orig
-                        raw, _, done, _ = env._env.step(action)
+                        raw, _, _done, _ = env._env.step(action)
                         if target_obj and native._eval_predicate([relation, target_obj, destination]):
-                            break
-                        if done:
-                            break
+                            success_settle += 1
+                            if success_settle >= 4:
+                                raw_end = env._format_raw_obs(raw)
+                                end_eef_z = float(raw_end["robot_state"]["eef"]["pos"][2])
+                                _append_frame(raw_end, step + 1, end_eef_z, has_descended or end_eef_z < 0.145)
+                                break
+                        else:
+                            success_settle = 0
                 finally:
                     for sensor, orig, _ in cameras:
                         sensor._sensor = orig
@@ -573,6 +599,7 @@ def make_handler(runtime: DemoRuntime):
                     scene_id=str(payload["scene_id"]),
                     prompt=str(payload["prompt"]).strip(),
                     ood_cond=str(payload.get("ood", "clean")),
+                    max_steps=int(payload.get("max_steps", 400)),
                 )
                 self._send_json(200, res)
             except Exception as exc:
